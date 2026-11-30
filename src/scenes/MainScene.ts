@@ -5,11 +5,11 @@ import {
   PLAYER,
   BULLET,
   ENEMY,
-  SCORE_PER_KILL,
+  DIFFICULTY,
+  SCORE_PER_HIT,
 } from '../config';
 import { Bullet } from '../entities/Bullet';
-
-type Transformable = Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform;
+import { Enemy } from '../entities/Enemy';
 
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Graphics;
@@ -35,6 +35,11 @@ export class MainScene extends Phaser.Scene {
   private gameOver = false;
   private lastShotTime = 0;
   private spawnTimer = 0;
+  private difficultyTime = 0; // 開始(再開始)からの経過時間 (ms)
+  private enemyHp = ENEMY.baseHp; // 新規生成敵のHP (命中数)
+  private enemyHpLevel = 0;
+  private spawnInterval = ENEMY.spawnInterval; // 現在の生成間隔 (ms)
+  private spawnLevel = 0;
 
   constructor() {
     super('MainScene');
@@ -84,6 +89,7 @@ export class MainScene extends Phaser.Scene {
       return;
     }
 
+    this.updateDifficulty(delta);
     this.updatePlayer(delta);
     this.updateBullets(delta);
     this.updateEnemies(delta);
@@ -181,7 +187,7 @@ export class MainScene extends Phaser.Scene {
     const enemies = this.enemies.getChildren().slice();
     const dt = delta / 1000;
     for (let i = 0; i < enemies.length; i++) {
-      const enemy = enemies[i] as Transformable;
+      const enemy = enemies[i] as Enemy;
       const angle = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
       const speed = ENEMY.speed * dt;
       enemy.setPosition(
@@ -220,9 +226,8 @@ export class MainScene extends Phaser.Scene {
 
   private spawnEnemy(): void {
     const x = Phaser.Math.Between(ENEMY.radius + 10, GAME_WIDTH - ENEMY.radius - 10);
-    const enemy = this.add.triangle(0, 0, -12, -10, 12, -10, 0, 14, ENEMY.color);
-    enemy.setPosition(x, -ENEMY.radius);
-    this.enemies.add(enemy);
+    const enemy = new Enemy(this, x, -ENEMY.radius, this.enemyHp);
+    this.enemies.add(enemy, true);
   }
 
   private handleCollisions(): void {
@@ -233,20 +238,24 @@ export class MainScene extends Phaser.Scene {
       const bullet = bullets[b] as Bullet;
       if (!bullet.active) continue;
       for (let e = 0; e < enemies.length; e++) {
-        const enemy = enemies[e] as Transformable;
+        const enemy = enemies[e] as Enemy;
         if (!enemy.active) continue;
         if (this.isColliding(bullet.x, bullet.y, BULLET.radius, enemy.x, enemy.y, ENEMY.radius)) {
           this.bullets.remove(bullet, true, true);
-          this.enemies.remove(enemy, true, true);
-          this.score += SCORE_PER_KILL;
-          this.scoreText.setText(`Score: ${this.score}`);
+          const hp = enemy.hp;
+          enemy.hp -= 1;
+          if (enemy.hp <= 0) {
+            this.enemies.remove(enemy, true, true);
+            this.score += hp * SCORE_PER_HIT;
+            this.scoreText.setText(`Score: ${this.score}`);
+          }
           break;
         }
       }
     }
 
     for (let e = 0; e < enemies.length; e++) {
-      const enemy = enemies[e] as Transformable;
+      const enemy = enemies[e] as Enemy;
       if (!enemy.active) continue;
       if (this.isColliding(enemy.x, enemy.y, ENEMY.radius, this.player.x, this.player.y, PLAYER.radius)) {
         this.endGame();
@@ -257,9 +266,25 @@ export class MainScene extends Phaser.Scene {
 
   private updateSpawning(delta: number): void {
     this.spawnTimer += delta;
-    if (this.spawnTimer >= ENEMY.spawnInterval) {
+    if (this.spawnTimer >= this.spawnInterval) {
       this.spawnTimer = 0;
       this.spawnEnemy();
+    }
+  }
+
+  private updateDifficulty(delta: number): void {
+    this.difficultyTime += delta;
+
+    const hpLevel = Math.floor(this.difficultyTime / (DIFFICULTY.hpStepSeconds * 1000));
+    if (hpLevel > this.enemyHpLevel) {
+      this.enemyHpLevel = hpLevel;
+      this.enemyHp = ENEMY.baseHp + hpLevel;
+    }
+
+    const spawnLevel = Math.floor(this.difficultyTime / (DIFFICULTY.spawnStepSeconds * 1000));
+    if (spawnLevel > this.spawnLevel) {
+      this.spawnLevel = spawnLevel;
+      this.spawnInterval = ENEMY.spawnInterval / Math.pow(1 + DIFFICULTY.spawnRateStep, spawnLevel);
     }
   }
 
@@ -287,6 +312,11 @@ export class MainScene extends Phaser.Scene {
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
     this.lastShotTime = 0;
     this.spawnTimer = 0;
+    this.difficultyTime = 0;
+    this.enemyHp = ENEMY.baseHp;
+    this.enemyHpLevel = 0;
+    this.spawnInterval = ENEMY.spawnInterval;
+    this.spawnLevel = 0;
     this.gameOver = false;
     this.gameOverText.setVisible(false);
     this.gameOverHint.setVisible(false);

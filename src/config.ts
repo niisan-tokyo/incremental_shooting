@@ -20,6 +20,13 @@ export const ENEMY = {
   radius: 12,
   color: 0xff4444,
   spawnInterval: 1100, // ms
+  baseHp: 1,
 };
 
-export const SCORE_PER_KILL = 100;
+export const SCORE_PER_HIT = 100; // 敵のHP 1あたり得点 (スコアはHPに比例)
+
+export const DIFFICULTY = {
+  hpStepSeconds: 60, // N秒ごとに敵のHP (+1) が上昇
+  spawnStepSeconds: 30, // M秒ごとに敵の生成頻度 (+10%) が上昇
+  spawnRateStep: 0.1, // 1ステップあたりの生成頻度上昇率 (10%)
+};
