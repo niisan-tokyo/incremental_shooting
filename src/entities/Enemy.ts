@@ -7,9 +7,31 @@ import { ENEMY } from '../config';
  */
 export class Enemy extends Phaser.GameObjects.Triangle {
   hp: number;
+  maxHp: number;
+  radius: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, hp: number) {
-    super(scene, x, y, -12, -10, 12, -10, 0, 14, ENEMY.color);
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    hp: number,
+    size = 1,
+    color = ENEMY.color,
+  ) {
+    super(
+      scene,
+      x,
+      y,
+      -12 * size,
+      -10 * size,
+      12 * size,
+      -10 * size,
+      0,
+      14 * size,
+      color,
+    );
     this.hp = hp;
+    this.maxHp = hp;
+    this.radius = ENEMY.radius * size;
   }
 }

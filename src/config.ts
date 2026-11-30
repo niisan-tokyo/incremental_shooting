@@ -23,7 +23,21 @@ export const ENEMY = {
   baseHp: 1,
 };
 
+export const LEADER = {
+  radius: 18, // px (リーダーのサイズ)
+  color: 0xffaa00, // リーダーの色 (通常敵との区別)
+};
+
+export const KILL_TO_LEADER = 5; // 通常敵をN体撃破ごとにリーダーが出現
+
+export const ITEM = {
+  speed: 120, // px / sec (画面下部へ downward)
+  size: 16, // px
+  color: 0xffd700,
+};
+
 export const SCORE_PER_HIT = 100; // 敵のHP 1あたり得点 (スコアはHPに比例)
+export const SCORE_PER_ITEM = 1000; // 自機がアイテムに触れたときの得点
 
 export const DIFFICULTY = {
   hpStepSeconds: 60, // N秒ごとに敵のHP (+1) が上昇

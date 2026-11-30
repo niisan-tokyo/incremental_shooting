@@ -5,17 +5,24 @@ import {
   PLAYER,
   BULLET,
   ENEMY,
+  LEADER,
+  ITEM,
+  KILL_TO_LEADER,
   DIFFICULTY,
   SCORE_PER_HIT,
+  SCORE_PER_ITEM,
 } from '../config';
 import { Bullet } from '../entities/Bullet';
 import { Enemy } from '../entities/Enemy';
+import { Leader } from '../entities/Leader';
+import { Item } from '../entities/Item';
 
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Graphics;
   private stars!: Phaser.GameObjects.Graphics;
   private bullets!: Phaser.GameObjects.Group;
   private enemies!: Phaser.GameObjects.Group;
+  private items!: Phaser.GameObjects.Group;
   private scoreText!: Phaser.GameObjects.Text;
   private gameOverText!: Phaser.GameObjects.Text;
   private gameOverHint!: Phaser.GameObjects.Text;
@@ -40,6 +47,7 @@ export class MainScene extends Phaser.Scene {
   private enemyHpLevel = 0;
   private spawnInterval = ENEMY.spawnInterval; // 現在の生成間隔 (ms)
   private spawnLevel = 0;
+  private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
 
   constructor() {
     super('MainScene');
@@ -55,6 +63,7 @@ export class MainScene extends Phaser.Scene {
 
     this.bullets = this.add.group();
     this.enemies = this.add.group();
+    this.items = this.add.group();
 
     this.scoreText = this.add.text(12, 12, 'Score: 0', {
       fontFamily: 'monospace',
@@ -93,6 +102,7 @@ export class MainScene extends Phaser.Scene {
     this.updatePlayer(delta);
     this.updateBullets(delta);
     this.updateEnemies(delta);
+    this.updateItems(delta);
     this.updateFiring();
     this.handleCollisions();
     this.updateSpawning(delta);
@@ -194,7 +204,7 @@ export class MainScene extends Phaser.Scene {
         enemy.x + Math.cos(angle) * speed,
         enemy.y + Math.sin(angle) * speed,
       );
-      if (enemy.y > GAME_HEIGHT + ENEMY.radius) {
+      if (enemy.y > GAME_HEIGHT + enemy.radius) {
         this.enemies.remove(enemy, true, true);
       }
     }
@@ -230,6 +240,35 @@ export class MainScene extends Phaser.Scene {
     this.enemies.add(enemy, true);
   }
 
+  private spawnLeader(): void {
+    const x = Phaser.Math.Between(LEADER.radius + 10, GAME_WIDTH - LEADER.radius - 10);
+    const leader = new Leader(this, x, -LEADER.radius, this.enemyHp * 2);
+    this.enemies.add(leader, true);
+  }
+
+  private dropItem(x: number, y: number): void {
+    const item = new Item(this, x, y);
+    this.items.add(item, true);
+  }
+
+  private updateItems(delta: number): void {
+    const items = this.items.getChildren().slice();
+    const dt = delta / 1000;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i] as Item;
+      item.y += item.speed * dt;
+      if (item.y > GAME_HEIGHT + ITEM.size) {
+        this.items.remove(item, true, true);
+        continue;
+      }
+      if (this.isColliding(item.x, item.y, ITEM.size / 2, this.player.x, this.player.y, PLAYER.radius)) {
+        this.items.remove(item, true, true);
+        this.score += SCORE_PER_ITEM;
+        this.scoreText.setText(`Score: ${this.score}`);
+      }
+    }
+  }
+
   private handleCollisions(): void {
     const bullets = this.bullets.getChildren().slice();
     const enemies = this.enemies.getChildren().slice();
@@ -240,14 +279,21 @@ export class MainScene extends Phaser.Scene {
       for (let e = 0; e < enemies.length; e++) {
         const enemy = enemies[e] as Enemy;
         if (!enemy.active) continue;
-        if (this.isColliding(bullet.x, bullet.y, BULLET.radius, enemy.x, enemy.y, ENEMY.radius)) {
+        if (this.isColliding(bullet.x, bullet.y, BULLET.radius, enemy.x, enemy.y, enemy.radius)) {
           this.bullets.remove(bullet, true, true);
-          const hp = enemy.hp;
           enemy.hp -= 1;
           if (enemy.hp <= 0) {
             this.enemies.remove(enemy, true, true);
-            this.score += hp * SCORE_PER_HIT;
+            this.score += enemy.maxHp * SCORE_PER_HIT;
             this.scoreText.setText(`Score: ${this.score}`);
+            if (enemy instanceof Leader) {
+              this.dropItem(enemy.x, enemy.y);
+            } else {
+              this.killCount += 1;
+              if (this.killCount % KILL_TO_LEADER === 0) {
+                this.spawnLeader();
+              }
+            }
           }
           break;
         }
@@ -257,7 +303,7 @@ export class MainScene extends Phaser.Scene {
     for (let e = 0; e < enemies.length; e++) {
       const enemy = enemies[e] as Enemy;
       if (!enemy.active) continue;
-      if (this.isColliding(enemy.x, enemy.y, ENEMY.radius, this.player.x, this.player.y, PLAYER.radius)) {
+      if (this.isColliding(enemy.x, enemy.y, enemy.radius, this.player.x, this.player.y, PLAYER.radius)) {
         this.endGame();
         break;
       }
@@ -300,6 +346,7 @@ export class MainScene extends Phaser.Scene {
     this.gameOver = true;
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
+    this.items.clear(true, true);
     this.gameOverText.setVisible(true);
     this.gameOverHint.setVisible(true);
   }
@@ -309,9 +356,11 @@ export class MainScene extends Phaser.Scene {
     this.scoreText.setText('Score: 0');
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
+    this.items.clear(true, true);
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
     this.lastShotTime = 0;
     this.spawnTimer = 0;
+    this.killCount = 0;
     this.difficultyTime = 0;
     this.enemyHp = ENEMY.baseHp;
     this.enemyHpLevel = 0;
