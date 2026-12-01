@@ -39,6 +39,8 @@ export class MainScene extends Phaser.Scene {
   private hpText!: Phaser.GameObjects.Text;
   private attackText!: Phaser.GameObjects.Text;
   private flash!: Phaser.GameObjects.Rectangle;
+  private bossHpBarBg!: Phaser.GameObjects.Rectangle;
+  private bossHpBarFill!: Phaser.GameObjects.Rectangle;
   private gameOverText!: Phaser.GameObjects.Text;
   private gameOverHint!: Phaser.GameObjects.Text;
   private keys!: {
@@ -104,6 +106,12 @@ export class MainScene extends Phaser.Scene {
       fontSize: '20px',
       color: '#ffffff',
     });
+
+    // ボスHPバー (ボス出現時に表示、ボス撃破時に非表示)
+    this.bossHpBarBg = this.add.rectangle(12, 88, GAME_WIDTH - 24, 10, 0x333333, 0.7);
+    this.bossHpBarFill = this.add.rectangle(12, 88, GAME_WIDTH - 24, 10, BOSS.color);
+    this.bossHpBarBg.setVisible(false);
+    this.bossHpBarFill.setVisible(false);
 
     this.gameOverText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20, 'GAME OVER', {
       fontFamily: 'monospace',
@@ -287,16 +295,44 @@ export class MainScene extends Phaser.Scene {
     this.enemies.add(boss, true);
     this.boss = boss;
     this.bossLaserTimer = 0;
+    this.bossHpBarBg.setVisible(true);
+    this.bossHpBarFill.setVisible(true);
+    this.updateBossHpBar();
+    this.showBossAppearText();
   }
 
   private updateBoss(delta: number): void {
     if (!this.boss) return;
-    // ボスの移動は Boss.move で、ここでレーザーの発射のみを行う
+    // ボスの移動は Boss.move で、ここではレーザー発射とHPバーの更新を行う
     this.bossLaserTimer += delta;
     if (this.bossLaserTimer >= this.getBossLaserInterval()) {
       this.bossLaserTimer = 0;
       this.fireBossLaser();
     }
+    this.updateBossHpBar();
+  }
+
+  private updateBossHpBar(): void {
+    if (!this.boss) return;
+    const ratio = Math.max(0, this.boss.hp / this.boss.maxHp);
+    this.bossHpBarFill.setSize((GAME_WIDTH - 24) * ratio, 10);
+  }
+
+  private showBossAppearText(): void {
+    const text = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Boss appears!!', {
+      fontFamily: 'monospace',
+      fontSize: '36px',
+      color: '#ff2288',
+    });
+    text.setOrigin(0.5, 0.5);
+    text.setDepth(100); // ボスなど後から生成される物体より前面に表示
+    this.tweens.add({
+      targets: text,
+      alpha: 0,
+      duration: 1500,
+      ease: 'QuadraticOut',
+      onComplete: () => text.destroy(),
+    });
   }
 
   private getBossLaserInterval(): number {
@@ -472,6 +508,8 @@ export class MainScene extends Phaser.Scene {
   private onBossDefeated(boss: Boss): void {
     this.dropBossItems(boss.x, boss.y);
     this.boss = null;
+    this.bossHpBarBg.setVisible(false);
+    this.bossHpBarFill.setVisible(false);
   }
 
   private showFlash(): void {
@@ -576,6 +614,8 @@ export class MainScene extends Phaser.Scene {
     this.enemies.clear(true, true);
     this.items.clear(true, true);
     this.lasers.clear(true, true);
+    this.bossHpBarBg.setVisible(false);
+    this.bossHpBarFill.setVisible(false);
     this.gameOverText.setVisible(true);
     this.gameOverHint.setVisible(true);
   }
@@ -596,6 +636,8 @@ export class MainScene extends Phaser.Scene {
     this.lasers.clear(true, true);
     this.boss = null;
     this.bossLaserTimer = 0;
+    this.bossHpBarBg.setVisible(false);
+    this.bossHpBarFill.setVisible(false);
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
     this.lastShotTime = 0;
     this.spawnTimer = 0;

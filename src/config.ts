@@ -69,11 +69,11 @@ export const ITEM = {
     speed: 0xffff44, // 移動速度レベル上昇
   },
   weights: {
-    hp: 30, // ドロップ確率 (%)
+    hp: 40, // ドロップ確率 (%)
     attack: 20,
-    size: 15,
-    attackInterval: 15,
-    speed: 20,
+    size: 5,
+    attackInterval: 5,
+    speed: 30,
   },
 };
 
@@ -82,6 +82,6 @@ export const SCORE_PER_ITEM = 1000; // 自機がアイテムに触れたとき�
 
 export const DIFFICULTY = {
   hpStepSeconds: 60, // N秒ごとに敵のHP (+1) が上昇
-  spawnStepSeconds: 30, // M秒ごとに敵の生成頻度 (+10%) が上昇
-  spawnRateStep: 0.1, // 1ステップあたりの生成頻度上昇率 (10%)
+  spawnStepSeconds: 30, // M秒ごとに敵の生成頻度 (+20%) が上昇
+  spawnRateStep: 0.2, // 1ステップあたりの生成頻度上昇率 (20%)
 };
