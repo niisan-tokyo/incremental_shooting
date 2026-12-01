@@ -2,12 +2,15 @@ export const GAME_WIDTH = 480;
 export const GAME_HEIGHT = 640;
 
 export const PLAYER = {
-  speed: 240, // px / sec
+  speed: 240, // px / sec (速度レベル4の移動速度)
   radius: 12,
   color: 0x33aaff,
   spawnY: GAME_HEIGHT - 80,
   baseHp: 1, // 初期HP
   baseAttack: 1, // 初期攻撃力
+  baseSpeedLevel: 4, // 上記 speed が対応するレベル (速度 = 基本速度 × (1 + log(レベル)))
+  maxSpeedLevel: 10, // 移動速度レベルの最大値
+  maxAttackIntervalLevel: 10, // 攻撃間隔レベルの最大値
 };
 
 export const FLASH = {
@@ -19,7 +22,8 @@ export const BULLET = {
   speed: 420, // px / sec
   radius: 4,
   color: 0xfff176,
-  cooldown: 180, // ms
+  cooldown: 180, // ms (攻撃間隔レベル5の攻撃間隔)
+  baseCooldownLevel: 5, // 上記 cooldown が対応するレベル (攻撃間隔 = 基本攻撃間隔 / レベル)
   baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
   maxSize: 10, // 最大弾丸サイズ
 };
@@ -46,11 +50,15 @@ export const ITEM = {
     hp: 0x44ff44, // HP 増加
     attack: 0xff4488, // 攻撃力増加
     size: 0x8888ff, // 弾丸サイズ増加
+    attackInterval: 0x9944ff, // 攻撃間隔レベル上昇
+    speed: 0xffff44, // 移動速度レベル上昇
   },
   weights: {
-    hp: 50, // ドロップ確率 (%)
-    attack: 30,
-    size: 20,
+    hp: 30, // ドロップ確率 (%)
+    attack: 20,
+    size: 15,
+    attackInterval: 15,
+    speed: 20,
   },
 };
 

@@ -18,6 +18,11 @@ import { Enemy } from '../entities/Enemy';
 import { Leader } from '../entities/Leader';
 import { Item, ItemKind } from '../entities/Item';
 
+// レベル1の基本攻撃間隔 (ms)。BULLET.cooldown はレベル BULLET.baseCooldownLevel の値
+const BASE_COOLDOWN = BULLET.cooldown * BULLET.baseCooldownLevel;
+// レベル1の基本移動速度 (px / sec)。PLAYER.speed はレベル PLAYER.baseSpeedLevel の値
+const BASE_SPEED = PLAYER.speed / (1 + Math.log(PLAYER.baseSpeedLevel));
+
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Graphics;
   private stars!: Phaser.GameObjects.Graphics;
@@ -46,6 +51,8 @@ export class MainScene extends Phaser.Scene {
   private playerHp = PLAYER.baseHp;
   private playerAttack = PLAYER.baseAttack; // 攻撃力 (弾丸1回のHP減少量)
   private playerBulletSize = BULLET.baseSize; // 弾丸サイズ (BULLET.baseSize ~ BULLET.maxSize)
+  private playerAttackIntervalLevel = 1; // 攻撃間隔レベル (1 ~ PLAYER.maxAttackIntervalLevel)
+  private playerSpeedLevel = 1; // 移動速度レベル (1 ~ PLAYER.maxSpeedLevel)
   private gameOver = false;
   private lastShotTime = 0;
   private spawnTimer = 0;
@@ -185,7 +192,7 @@ export class MainScene extends Phaser.Scene {
       dy /= length;
     }
 
-    const speed = PLAYER.speed * (delta / 1000);
+    const speed = this.getPlayerSpeed() * (delta / 1000);
     const x = Phaser.Math.Clamp(this.player.x + dx * speed, PLAYER.radius, GAME_WIDTH - PLAYER.radius);
     const y = Phaser.Math.Clamp(this.player.y + dy * speed, PLAYER.radius, GAME_HEIGHT - PLAYER.radius);
     this.player.setPosition(x, y);
@@ -237,7 +244,7 @@ export class MainScene extends Phaser.Scene {
 
   private tryShoot(): void {
     const now = this.time.now;
-    if (now - this.lastShotTime < BULLET.cooldown) {
+    if (now - this.lastShotTime < this.getAttackInterval()) {
       return;
     }
     this.lastShotTime = now;
@@ -275,7 +282,14 @@ export class MainScene extends Phaser.Scene {
     const roll = Phaser.Math.Between(1, 100);
     if (roll <= ITEM.weights.hp) return 'hp';
     if (roll <= ITEM.weights.hp + ITEM.weights.attack) return 'attack';
-    return 'size';
+    if (roll <= ITEM.weights.hp + ITEM.weights.attack + ITEM.weights.size) return 'size';
+    if (
+      roll <=
+        ITEM.weights.hp + ITEM.weights.attack + ITEM.weights.size + ITEM.weights.attackInterval
+    ) {
+      return 'attackInterval';
+    }
+    return 'speed';
   }
 
   private updateItems(delta: number): void {
@@ -292,13 +306,7 @@ export class MainScene extends Phaser.Scene {
         this.items.remove(item, true, true);
         this.score += SCORE_PER_ITEM;
         this.scoreText.setText(`Score: ${this.score}`);
-        if (item.kind === 'hp') {
-          this.playerHp += 1;
-        } else if (item.kind === 'attack') {
-          this.playerAttack += 1;
-        } else {
-          this.playerBulletSize = Math.min(this.playerBulletSize + 1, BULLET.maxSize);
-        }
+        this.applyItemEffect(item.kind);
         this.updateHpText();
         this.updateAttackText();
       }
@@ -368,12 +376,51 @@ export class MainScene extends Phaser.Scene {
     this.flash = rect;
   }
 
+  // アイテムの効果適用。最大値に達しているアイテムは HP1 増加に代用される
+  private applyItemEffect(kind: ItemKind): void {
+    if (kind === 'hp') {
+      this.playerHp += 1;
+    } else if (kind === 'attack') {
+      this.playerAttack += 1;
+    } else if (kind === 'size') {
+      if (this.playerBulletSize < BULLET.maxSize) {
+        this.playerBulletSize += 1;
+      } else {
+        this.playerHp += 1;
+      }
+    } else if (kind === 'attackInterval') {
+      if (this.playerAttackIntervalLevel < PLAYER.maxAttackIntervalLevel) {
+        this.playerAttackIntervalLevel += 1;
+      } else {
+        this.playerHp += 1;
+      }
+    } else if (kind === 'speed') {
+      if (this.playerSpeedLevel < PLAYER.maxSpeedLevel) {
+        this.playerSpeedLevel += 1;
+      } else {
+        this.playerHp += 1;
+      }
+    }
+  }
+
+  // レベル N の攻撃間隔 (ms): レベル1の値を 1/N 倍
+  private getAttackInterval(): number {
+    return BASE_COOLDOWN / this.playerAttackIntervalLevel;
+  }
+
+  // レベル N の移動速度 (px / sec): 基本速度の (1 + log(N)) 倍
+  private getPlayerSpeed(): number {
+    return BASE_SPEED * (1 + Math.log(this.playerSpeedLevel));
+  }
+
   private updateHpText(): void {
     this.hpText.setText(`HP: ${this.playerHp}`);
   }
 
   private updateAttackText(): void {
-    this.attackText.setText(`ATK: ${this.playerAttack} | SIZE: ${this.playerBulletSize}`);
+    this.attackText.setText(
+      `ATK: ${this.playerAttack} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel}`,
+    );
   }
 
   private updateSpawning(delta: number): void {
@@ -423,6 +470,8 @@ export class MainScene extends Phaser.Scene {
     this.playerHp = PLAYER.baseHp;
     this.playerAttack = PLAYER.baseAttack;
     this.playerBulletSize = BULLET.baseSize;
+    this.playerAttackIntervalLevel = 1;
+    this.playerSpeedLevel = 1;
     this.updateHpText();
     this.updateAttackText();
     this.bullets.clear(true, true);
