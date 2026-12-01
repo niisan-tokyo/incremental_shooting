@@ -11,6 +11,7 @@ import {
   DIFFICULTY,
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
+  FLASH,
 } from '../config';
 import { Bullet } from '../entities/Bullet';
 import { Enemy } from '../entities/Enemy';
@@ -24,6 +25,8 @@ export class MainScene extends Phaser.Scene {
   private enemies!: Phaser.GameObjects.Group;
   private items!: Phaser.GameObjects.Group;
   private scoreText!: Phaser.GameObjects.Text;
+  private hpText!: Phaser.GameObjects.Text;
+  private flash!: Phaser.GameObjects.Rectangle;
   private gameOverText!: Phaser.GameObjects.Text;
   private gameOverHint!: Phaser.GameObjects.Text;
   private keys!: {
@@ -39,6 +42,7 @@ export class MainScene extends Phaser.Scene {
     restart: Phaser.Input.Keyboard.Key;
   };
   private score = 0;
+  private playerHp = PLAYER.baseHp;
   private gameOver = false;
   private lastShotTime = 0;
   private spawnTimer = 0;
@@ -66,6 +70,12 @@ export class MainScene extends Phaser.Scene {
     this.items = this.add.group();
 
     this.scoreText = this.add.text(12, 12, 'Score: 0', {
+      fontFamily: 'monospace',
+      fontSize: '20px',
+      color: '#ffffff',
+    });
+
+    this.hpText = this.add.text(12, 38, `HP: ${this.playerHp}`, {
       fontFamily: 'monospace',
       fontSize: '20px',
       color: '#ffffff',
@@ -265,6 +275,8 @@ export class MainScene extends Phaser.Scene {
         this.items.remove(item, true, true);
         this.score += SCORE_PER_ITEM;
         this.scoreText.setText(`Score: ${this.score}`);
+        this.playerHp += 1;
+        this.updateHpText();
       }
     }
   }
@@ -304,10 +316,36 @@ export class MainScene extends Phaser.Scene {
       const enemy = enemies[e] as Enemy;
       if (!enemy.active) continue;
       if (this.isColliding(enemy.x, enemy.y, enemy.radius, this.player.x, this.player.y, PLAYER.radius)) {
-        this.endGame();
-        break;
+        this.playerHp -= enemy.maxHp;
+        this.showFlash();
+        this.updateHpText();
+        if (this.playerHp <= 0) {
+          this.endGame();
+          break;
+        }
+        this.enemies.remove(enemy, true, true);
       }
     }
+  }
+
+  private showFlash(): void {
+    if (this.flash && this.flash.active) {
+      this.flash.destroy();
+    }
+    const rect = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0xffffff);
+    rect.setOrigin(0.5, 0.5).setAlpha(FLASH.alpha);
+    this.tweens.add({
+      targets: rect,
+      alpha: 0,
+      duration: FLASH.duration,
+      ease: 'QuadraticOut',
+      onComplete: () => rect.destroy(),
+    });
+    this.flash = rect;
+  }
+
+  private updateHpText(): void {
+    this.hpText.setText(`HP: ${this.playerHp}`);
   }
 
   private updateSpawning(delta: number): void {
@@ -354,6 +392,8 @@ export class MainScene extends Phaser.Scene {
   private restart(): void {
     this.score = 0;
     this.scoreText.setText('Score: 0');
+    this.playerHp = PLAYER.baseHp;
+    this.updateHpText();
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
     this.items.clear(true, true);
@@ -369,6 +409,9 @@ export class MainScene extends Phaser.Scene {
     this.gameOver = false;
     this.gameOverText.setVisible(false);
     this.gameOverHint.setVisible(false);
+    if (this.flash && this.flash.active) {
+      this.flash.destroy();
+    }
   }
 
   private isColliding(

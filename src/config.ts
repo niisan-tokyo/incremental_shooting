@@ -6,6 +6,12 @@ export const PLAYER = {
   radius: 12,
   color: 0x33aaff,
   spawnY: GAME_HEIGHT - 80,
+  baseHp: 1, // 初期HP
+};
+
+export const FLASH = {
+  duration: 100, // ms (接触時の画面光りの持続時間)
+  alpha: 0.5, // 画面光りの初期アルファ
 };
 
 export const BULLET = {
