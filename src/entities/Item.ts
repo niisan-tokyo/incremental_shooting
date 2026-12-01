@@ -18,5 +18,7 @@ export class Item extends Phaser.GameObjects.Rectangle {
     super(scene, x, y, ITEM.size, ITEM.size, ITEM.colors[kind]);
     this.kind = kind;
     this.vy = -ITEM.popUpSpeed; // 出現時にわずかに上方へ
+    // 弾丸など後から生成される物体が前面で描画されるのを防ぎ、常に前面に表示する
+    this.setDepth(100);
   }
 }

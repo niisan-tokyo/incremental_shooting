@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ENEMY, LEADER } from '../config';
+import { LEADER } from '../config';
 import { Enemy } from './Enemy';
 
 /**
@@ -8,6 +8,6 @@ import { Enemy } from './Enemy';
  */
 export class Leader extends Enemy {
   constructor(scene: Phaser.Scene, x: number, y: number, hp: number) {
-    super(scene, x, y, hp, LEADER.radius / ENEMY.radius, LEADER.color);
+    super(scene, x, y, hp, LEADER.sizeMultiplier, LEADER.color);
   }
 }

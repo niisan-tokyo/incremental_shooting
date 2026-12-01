@@ -1,9 +1,20 @@
 import Phaser from 'phaser';
 import { ENEMY } from '../config';
 
+// 描画三角形の頂点 (size 1、中心からの相対座標)。描画形状と当たり判定はここから派生する。
+const VERTICES: ReadonlyArray<{ x: number; y: number }> = [
+  { x: -12, y: -10 },
+  { x: 12, y: -10 },
+  { x: 0, y: 14 },
+];
+
+// size 1 の敵の当たり判定半径 (最遠頂点までの距離)。リーダー/ボスのサイズ倍率の基準になる。
+export const ENEMY_BASE_RADIUS = Math.max(...VERTICES.map((v) => Math.hypot(v.x, v.y)));
+
 /**
  * Enemy. A red triangle that chases the player.
  * hp is the number of hits required to defeat the enemy.
+ * The hitbox is a circle covering the whole drawn triangle, so it matches the visual.
  */
 export class Enemy extends Phaser.GameObjects.Triangle {
   hp: number;
@@ -22,16 +33,27 @@ export class Enemy extends Phaser.GameObjects.Triangle {
       scene,
       x,
       y,
-      -12 * size,
-      -10 * size,
-      12 * size,
-      -10 * size,
-      0,
-      14 * size,
+      VERTICES[0].x * size,
+      VERTICES[0].y * size,
+      VERTICES[1].x * size,
+      VERTICES[1].y * size,
+      VERTICES[2].x * size,
+      VERTICES[2].y * size,
       color,
     );
     this.hp = hp;
     this.maxHp = hp;
-    this.radius = ENEMY.radius * size;
+    // 当たり判定: 描画三角形を全て含む円 (最遠頂点までの距離) で合わせる
+    this.radius = ENEMY_BASE_RADIUS * size;
+  }
+
+  // プレイヤーを追う (シーン側が update 内で呼ぶ。Phaser が自動で呼ぶ update とは名前を分けてある)
+  move(delta: number, playerX: number, playerY: number): void {
+    const angle = Phaser.Math.Angle.Between(this.x, this.y, playerX, playerY);
+    const speed = ENEMY.speed * (delta / 1000);
+    this.setPosition(
+      this.x + Math.cos(angle) * speed,
+      this.y + Math.sin(angle) * speed,
+    );
   }
 }

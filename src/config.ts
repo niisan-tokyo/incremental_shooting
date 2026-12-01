@@ -22,7 +22,7 @@ export const BULLET = {
   speed: 420, // px / sec
   radius: 4,
   color: 0xfff176,
-  cooldown: 180, // ms (攻撃間隔レベル5の攻撃間隔)
+  cooldown: 90, // ms (攻撃間隔レベル5の攻撃間隔)
   baseCooldownLevel: 5, // 上記 cooldown が対応するレベル (攻撃間隔 = 基本攻撃間隔 / レベル)
   baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
   maxSize: 10, // 最大弾丸サイズ
@@ -30,14 +30,13 @@ export const BULLET = {
 
 export const ENEMY = {
   speed: 90, // px / sec
-  radius: 12,
   color: 0xff4444,
   spawnInterval: 1100, // ms
   baseHp: 1,
 };
 
 export const LEADER = {
-  radius: 18, // px (リーダーのサイズ)
+  sizeMultiplier: 1.5, // 通常敵の1.5倍のサイズ (基数は Enemy の描画形状から派生する ENEMY_BASE_RADIUS)
   color: 0xffaa00, // リーダーの色 (通常敵との区別)
 };
 
