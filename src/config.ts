@@ -42,9 +42,25 @@ export const LEADER = {
 };
 
 export const KILL_TO_LEADER = 5; // 通常敵をN体撃破ごとにリーダーが出現
+export const KILL_TO_BOSS = 200; // 通常敵をN体撃破ごとにボスが出現
+
+export const BOSS = {
+  sizeMultiplier: 5, // 通常敵の5倍のサイズ
+  hpMultiplier: 100, // 通常敵の100倍のHP
+  speed: 80, // px / sec (画面上部半分でランダム移動)
+  color: 0xff2288, // ボスの色 (通常敵・リーダーとの区別)
+  laserSpeed: 300, // px / sec (レーザー弾の速度)
+  laserRadius: 6, // px (レーザー弾の半径)
+  laserColor: 0xff0066, // レーザー弾の色
+  laserBaseInterval: 2000, // ms (HP最大時の発射間隔)
+  laserMinInterval: 300, // ms (発射間隔の下限)
+  itemCount: 20, // 撃破時に出現するアイテム数
+  itemSpread: 25, // px (アイテム出現の散布半径)
+};
 
 export const ITEM = {
-  speed: 120, // px / sec (画面下部へ downward)
+  popUpSpeed: 50, // px / sec (出現時、わずかに上方へ移動する初期速度)
+  acceleration: 100, // px / sec^2 (上方移動後の下方への加速)
   size: 16, // px
   colors: {
     hp: 0x44ff44, // HP 増加

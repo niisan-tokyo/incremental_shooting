@@ -7,7 +7,9 @@ import {
   ENEMY,
   LEADER,
   ITEM,
+  BOSS,
   KILL_TO_LEADER,
+  KILL_TO_BOSS,
   DIFFICULTY,
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
@@ -16,6 +18,8 @@ import {
 import { Bullet } from '../entities/Bullet';
 import { Enemy } from '../entities/Enemy';
 import { Leader } from '../entities/Leader';
+import { Boss } from '../entities/Boss';
+import { Laser } from '../entities/Laser';
 import { Item, ItemKind } from '../entities/Item';
 
 // レベル1の基本攻撃間隔 (ms)。BULLET.cooldown はレベル BULLET.baseCooldownLevel の値
@@ -29,6 +33,8 @@ export class MainScene extends Phaser.Scene {
   private bullets!: Phaser.GameObjects.Group;
   private enemies!: Phaser.GameObjects.Group;
   private items!: Phaser.GameObjects.Group;
+  private lasers!: Phaser.GameObjects.Group;
+  private boss: Boss | null = null;
   private scoreText!: Phaser.GameObjects.Text;
   private hpText!: Phaser.GameObjects.Text;
   private attackText!: Phaser.GameObjects.Text;
@@ -56,6 +62,7 @@ export class MainScene extends Phaser.Scene {
   private gameOver = false;
   private lastShotTime = 0;
   private spawnTimer = 0;
+  private bossLaserTimer = 0;
   private difficultyTime = 0; // 開始(再開始)からの経過時間 (ms)
   private enemyHp = ENEMY.baseHp; // 新規生成敵のHP (命中数)
   private enemyHpLevel = 0;
@@ -78,6 +85,7 @@ export class MainScene extends Phaser.Scene {
     this.bullets = this.add.group();
     this.enemies = this.add.group();
     this.items = this.add.group();
+    this.lasers = this.add.group();
 
     this.scoreText = this.add.text(12, 12, 'Score: 0', {
       fontFamily: 'monospace',
@@ -128,6 +136,8 @@ export class MainScene extends Phaser.Scene {
     this.updatePlayer(delta);
     this.updateBullets(delta);
     this.updateEnemies(delta);
+    this.updateBoss(delta);
+    this.updateLasers(delta);
     this.updateItems(delta);
     this.updateFiring();
     this.handleCollisions();
@@ -224,6 +234,7 @@ export class MainScene extends Phaser.Scene {
     const dt = delta / 1000;
     for (let i = 0; i < enemies.length; i++) {
       const enemy = enemies[i] as Enemy;
+      if (enemy instanceof Boss) continue; // ボスは updateBoss で移動
       const angle = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
       const speed = ENEMY.speed * dt;
       enemy.setPosition(
@@ -273,6 +284,99 @@ export class MainScene extends Phaser.Scene {
     this.enemies.add(leader, true);
   }
 
+  private spawnBoss(): void {
+    const r = BOSS.sizeMultiplier * ENEMY.radius;
+    const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
+    const y = GAME_HEIGHT / 4; // 画面上部半分の中央から出現
+    const boss = new Boss(this, x, y, this.enemyHp * BOSS.hpMultiplier);
+    this.enemies.add(boss, true);
+    this.boss = boss;
+    this.bossLaserTimer = 0;
+    this.pickBossTarget(boss);
+  }
+
+  private pickBossTarget(boss: Boss): void {
+    const r = boss.radius;
+    boss.targetX = Phaser.Math.Between(r + 5, GAME_WIDTH - r - 5);
+    boss.targetY = Phaser.Math.Between(r + 5, GAME_HEIGHT / 2 - r - 5);
+  }
+
+  private updateBoss(delta: number): void {
+    if (!this.boss) return;
+    const boss = this.boss;
+    const dt = delta / 1000;
+
+    const angle = Phaser.Math.Angle.Between(boss.x, boss.y, boss.targetX, boss.targetY);
+    const speed = BOSS.speed * dt;
+    boss.setPosition(
+      boss.x + Math.cos(angle) * speed,
+      boss.y + Math.sin(angle) * speed,
+    );
+    if (Phaser.Math.Distance.Between(boss.x, boss.y, boss.targetX, boss.targetY) < 8) {
+      this.pickBossTarget(boss);
+    }
+
+    this.bossLaserTimer += delta;
+    if (this.bossLaserTimer >= this.getBossLaserInterval()) {
+      this.bossLaserTimer = 0;
+      this.fireBossLaser();
+    }
+  }
+
+  private getBossLaserInterval(): number {
+    if (!this.boss) return BOSS.laserBaseInterval;
+    const ratio = this.boss.hp / this.boss.maxHp;
+    return Math.max(BOSS.laserMinInterval, BOSS.laserBaseInterval * ratio);
+  }
+
+  private fireBossLaser(): void {
+    const boss = this.boss;
+    if (!boss) return;
+    // 左右端から自機の位置に向けてレーザー弾を発射 (発射時の敵HPがダメージ)
+    const damage = this.enemyHp;
+    this.spawnLaser(0, boss.y, damage);
+    this.spawnLaser(GAME_WIDTH, boss.y, damage);
+  }
+
+  private spawnLaser(x: number, y: number, damage: number): void {
+    const angle = Phaser.Math.Angle.Between(x, y, this.player.x, this.player.y);
+    const laser = new Laser(
+      this,
+      x,
+      y,
+      Math.cos(angle) * BOSS.laserSpeed,
+      Math.sin(angle) * BOSS.laserSpeed,
+      damage,
+    );
+    this.lasers.add(laser, true);
+  }
+
+  private updateLasers(delta: number): void {
+    const lasers = this.lasers.getChildren().slice();
+    const dt = delta / 1000;
+    for (let i = 0; i < lasers.length; i++) {
+      const laser = lasers[i] as Laser;
+      laser.x += laser.vx * dt;
+      laser.y += laser.vy * dt;
+      if (
+        laser.x < -laser.radius ||
+        laser.x > GAME_WIDTH + laser.radius ||
+        laser.y < -laser.radius ||
+        laser.y > GAME_HEIGHT + laser.radius
+      ) {
+        this.lasers.remove(laser, true, true);
+      }
+    }
+  }
+
+  private dropBossItems(x: number, y: number): void {
+    for (let i = 0; i < BOSS.itemCount; i++) {
+      const ox = Phaser.Math.Between(-BOSS.itemSpread, BOSS.itemSpread);
+      const oy = Phaser.Math.Between(-BOSS.itemSpread, BOSS.itemSpread);
+      this.dropItem(x + ox, y + oy);
+    }
+  }
+
   private dropItem(x: number, y: number): void {
     const item = new Item(this, x, y, this.rollItemKind());
     this.items.add(item, true);
@@ -297,7 +401,8 @@ export class MainScene extends Phaser.Scene {
     const dt = delta / 1000;
     for (let i = 0; i < items.length; i++) {
       const item = items[i] as Item;
-      item.y += item.speed * dt;
+      item.vy += ITEM.acceleration * dt; // 下方へ加速
+      item.y += item.vy * dt;
       if (item.y > GAME_HEIGHT + ITEM.size) {
         this.items.remove(item, true, true);
         continue;
@@ -330,12 +435,18 @@ export class MainScene extends Phaser.Scene {
             this.enemies.remove(enemy, true, true);
             this.score += enemy.maxHp * SCORE_PER_HIT;
             this.scoreText.setText(`Score: ${this.score}`);
-            if (enemy instanceof Leader) {
+            if (enemy instanceof Boss) {
+              this.onBossDefeated(enemy);
+            } else if (enemy instanceof Leader) {
               this.dropItem(enemy.x, enemy.y);
             } else {
-              this.killCount += 1;
-              if (this.killCount % KILL_TO_LEADER === 0) {
-                this.spawnLeader();
+              if (!this.boss) {
+                this.killCount += 1;
+                if (this.killCount % KILL_TO_BOSS === 0) {
+                  this.spawnBoss();
+                } else if (this.killCount % KILL_TO_LEADER === 0) {
+                  this.spawnLeader();
+                }
               }
             }
           }
@@ -356,8 +467,32 @@ export class MainScene extends Phaser.Scene {
           break;
         }
         this.enemies.remove(enemy, true, true);
+        if (enemy instanceof Boss) {
+          this.onBossDefeated(enemy);
+        }
       }
     }
+
+    const lasers = this.lasers.getChildren().slice();
+    for (let i = 0; i < lasers.length; i++) {
+      const laser = lasers[i] as Laser;
+      if (!laser.active) continue;
+      if (this.isColliding(laser.x, laser.y, laser.radius, this.player.x, this.player.y, PLAYER.radius)) {
+        this.lasers.remove(laser, true, true);
+        this.playerHp -= laser.damage;
+        this.showFlash();
+        this.updateHpText();
+        if (this.playerHp <= 0) {
+          this.endGame();
+          break;
+        }
+      }
+    }
+  }
+
+  private onBossDefeated(boss: Boss): void {
+    this.dropBossItems(boss.x, boss.y);
+    this.boss = null;
   }
 
   private showFlash(): void {
@@ -432,6 +567,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   private updateDifficulty(delta: number): void {
+    if (this.boss) return; // ボス出現中は敵の強化 (HP・生成頻度) を停止
     this.difficultyTime += delta;
 
     const hpLevel = Math.floor(this.difficultyTime / (DIFFICULTY.hpStepSeconds * 1000));
@@ -460,6 +596,7 @@ export class MainScene extends Phaser.Scene {
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
     this.items.clear(true, true);
+    this.lasers.clear(true, true);
     this.gameOverText.setVisible(true);
     this.gameOverHint.setVisible(true);
   }
@@ -477,6 +614,9 @@ export class MainScene extends Phaser.Scene {
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
     this.items.clear(true, true);
+    this.lasers.clear(true, true);
+    this.boss = null;
+    this.bossLaserTimer = 0;
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
     this.lastShotTime = 0;
     this.spawnTimer = 0;
