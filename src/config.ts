@@ -7,6 +7,7 @@ export const PLAYER = {
   color: 0x33aaff,
   spawnY: GAME_HEIGHT - 80,
   baseHp: 1, // 初期HP
+  baseAttack: 1, // 初期攻撃力
 };
 
 export const FLASH = {
@@ -19,6 +20,8 @@ export const BULLET = {
   radius: 4,
   color: 0xfff176,
   cooldown: 180, // ms
+  baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
+  maxSize: 10, // 最大弾丸サイズ
 };
 
 export const ENEMY = {
@@ -39,7 +42,16 @@ export const KILL_TO_LEADER = 5; // 通常敵をN体撃破ごとにリーダー�
 export const ITEM = {
   speed: 120, // px / sec (画面下部へ downward)
   size: 16, // px
-  color: 0xffd700,
+  colors: {
+    hp: 0x44ff44, // HP 増加
+    attack: 0xff4488, // 攻撃力増加
+    size: 0x8888ff, // 弾丸サイズ増加
+  },
+  weights: {
+    hp: 50, // ドロップ確率 (%)
+    attack: 30,
+    size: 20,
+  },
 };
 
 export const SCORE_PER_HIT = 100; // 敵のHP 1あたり得点 (スコアはHPに比例)

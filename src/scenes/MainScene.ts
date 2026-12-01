@@ -16,7 +16,7 @@ import {
 import { Bullet } from '../entities/Bullet';
 import { Enemy } from '../entities/Enemy';
 import { Leader } from '../entities/Leader';
-import { Item } from '../entities/Item';
+import { Item, ItemKind } from '../entities/Item';
 
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Graphics;
@@ -26,6 +26,7 @@ export class MainScene extends Phaser.Scene {
   private items!: Phaser.GameObjects.Group;
   private scoreText!: Phaser.GameObjects.Text;
   private hpText!: Phaser.GameObjects.Text;
+  private attackText!: Phaser.GameObjects.Text;
   private flash!: Phaser.GameObjects.Rectangle;
   private gameOverText!: Phaser.GameObjects.Text;
   private gameOverHint!: Phaser.GameObjects.Text;
@@ -43,6 +44,8 @@ export class MainScene extends Phaser.Scene {
   };
   private score = 0;
   private playerHp = PLAYER.baseHp;
+  private playerAttack = PLAYER.baseAttack; // 攻撃力 (弾丸1回のHP減少量)
+  private playerBulletSize = BULLET.baseSize; // 弾丸サイズ (BULLET.baseSize ~ BULLET.maxSize)
   private gameOver = false;
   private lastShotTime = 0;
   private spawnTimer = 0;
@@ -76,6 +79,12 @@ export class MainScene extends Phaser.Scene {
     });
 
     this.hpText = this.add.text(12, 38, `HP: ${this.playerHp}`, {
+      fontFamily: 'monospace',
+      fontSize: '20px',
+      color: '#ffffff',
+    });
+
+    this.attackText = this.add.text(12, 64, `ATK: ${this.playerAttack} | SIZE: ${this.playerBulletSize}`, {
       fontFamily: 'monospace',
       fontSize: '20px',
       color: '#ffffff',
@@ -193,10 +202,10 @@ export class MainScene extends Phaser.Scene {
       bullet.x += bullet.vx * dt;
       bullet.y += bullet.vy * dt;
       if (
-        bullet.x < -BULLET.radius ||
-        bullet.x > GAME_WIDTH + BULLET.radius ||
-        bullet.y < -BULLET.radius ||
-        bullet.y > GAME_HEIGHT + BULLET.radius
+        bullet.x < -bullet.radius ||
+        bullet.x > GAME_WIDTH + bullet.radius ||
+        bullet.y < -bullet.radius ||
+        bullet.y > GAME_HEIGHT + bullet.radius
       ) {
         this.bullets.remove(bullet, true, true);
       }
@@ -240,6 +249,7 @@ export class MainScene extends Phaser.Scene {
       this.player.y + Math.sin(angle) * 20,
       Math.cos(angle) * BULLET.speed,
       Math.sin(angle) * BULLET.speed,
+      this.playerBulletSize,
     );
     this.bullets.add(bullet, true);
   }
@@ -257,8 +267,15 @@ export class MainScene extends Phaser.Scene {
   }
 
   private dropItem(x: number, y: number): void {
-    const item = new Item(this, x, y);
+    const item = new Item(this, x, y, this.rollItemKind());
     this.items.add(item, true);
+  }
+
+  private rollItemKind(): ItemKind {
+    const roll = Phaser.Math.Between(1, 100);
+    if (roll <= ITEM.weights.hp) return 'hp';
+    if (roll <= ITEM.weights.hp + ITEM.weights.attack) return 'attack';
+    return 'size';
   }
 
   private updateItems(delta: number): void {
@@ -275,8 +292,15 @@ export class MainScene extends Phaser.Scene {
         this.items.remove(item, true, true);
         this.score += SCORE_PER_ITEM;
         this.scoreText.setText(`Score: ${this.score}`);
-        this.playerHp += 1;
+        if (item.kind === 'hp') {
+          this.playerHp += 1;
+        } else if (item.kind === 'attack') {
+          this.playerAttack += 1;
+        } else {
+          this.playerBulletSize = Math.min(this.playerBulletSize + 1, BULLET.maxSize);
+        }
         this.updateHpText();
+        this.updateAttackText();
       }
     }
   }
@@ -291,9 +315,9 @@ export class MainScene extends Phaser.Scene {
       for (let e = 0; e < enemies.length; e++) {
         const enemy = enemies[e] as Enemy;
         if (!enemy.active) continue;
-        if (this.isColliding(bullet.x, bullet.y, BULLET.radius, enemy.x, enemy.y, enemy.radius)) {
+        if (this.isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
           this.bullets.remove(bullet, true, true);
-          enemy.hp -= 1;
+          enemy.hp -= this.playerAttack;
           if (enemy.hp <= 0) {
             this.enemies.remove(enemy, true, true);
             this.score += enemy.maxHp * SCORE_PER_HIT;
@@ -348,6 +372,10 @@ export class MainScene extends Phaser.Scene {
     this.hpText.setText(`HP: ${this.playerHp}`);
   }
 
+  private updateAttackText(): void {
+    this.attackText.setText(`ATK: ${this.playerAttack} | SIZE: ${this.playerBulletSize}`);
+  }
+
   private updateSpawning(delta: number): void {
     this.spawnTimer += delta;
     if (this.spawnTimer >= this.spawnInterval) {
@@ -393,7 +421,10 @@ export class MainScene extends Phaser.Scene {
     this.score = 0;
     this.scoreText.setText('Score: 0');
     this.playerHp = PLAYER.baseHp;
+    this.playerAttack = PLAYER.baseAttack;
+    this.playerBulletSize = BULLET.baseSize;
     this.updateHpText();
+    this.updateAttackText();
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
     this.items.clear(true, true);
