@@ -83,8 +83,19 @@ export const ITEM = {
 export const SCORE_PER_HIT = 100; // 敵のHP 1あたり得点 (スコアはHPに比例)
 export const SCORE_PER_ITEM = 1000; // 自機がアイテムに触れたときの得点
 
+export const COIN = {
+  gameOverDivisor: 20000, // game over時のコイン = floor(スコア / 20000)
+  gameClearDivisor: 10000, // game clear時のコイン = floor(スコア / 10000)
+  localStorageKey: 'incremental_shooting_coins', // 保有コインのlocalStorage保存キー
+};
+
 export const DIFFICULTY = {
   hpStepSeconds: 60, // N秒ごとに敵のHP (+1) が上昇
   spawnStepSeconds: 30, // M秒ごとに敵の生成頻度 (+20%) が上昇
   spawnRateStep: 0.2, // 1ステップあたりの生成頻度上昇率 (20%)
 };
+
+
+
+
+

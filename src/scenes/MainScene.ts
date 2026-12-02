@@ -15,7 +15,9 @@ import {
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
   FLASH,
+  COIN,
 } from '../config';
+import { CoinStore } from '../utils/CoinStore';
 import { Bullet } from '../entities/Bullet';
 import { Enemy, ENEMY_BASE_RADIUS } from '../entities/Enemy';
 import { Leader } from '../entities/Leader';
@@ -46,6 +48,11 @@ export class MainScene extends Phaser.Scene {
   private gameOverHint!: Phaser.GameObjects.Text;
   private gameClearText!: Phaser.GameObjects.Text;
   private gameClearScoreText!: Phaser.GameObjects.Text;
+  private gameOverCoinsText!: Phaser.GameObjects.Text;
+  private gameClearCoinsText!: Phaser.GameObjects.Text;
+  private titleButton!: Phaser.GameObjects.Rectangle;
+  private titleButtonText!: Phaser.GameObjects.Text;
+  private titleButtonWasDown = false;
   private keys!: {
     up: Phaser.Input.Keyboard.Key;
     down: Phaser.Input.Keyboard.Key;
@@ -146,8 +153,38 @@ export class MainScene extends Phaser.Scene {
       color: '#ffffff',
     });
     this.gameClearScoreText.setOrigin(0.5, 0.5);
+
+    this.gameOverCoinsText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 15, 'Coins: 0', {
+      fontFamily: 'monospace',
+      fontSize: '24px',
+      color: '#ffff44',
+    });
+    this.gameOverCoinsText.setOrigin(0.5, 0.5);
+
+    this.gameClearCoinsText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40, 'Coins: 0', {
+      fontFamily: 'monospace',
+      fontSize: '24px',
+      color: '#ffff44',
+    });
+    this.gameClearCoinsText.setOrigin(0.5, 0.5);
+
     this.gameClearText.setVisible(false);
     this.gameClearScoreText.setVisible(false);
+    this.gameOverCoinsText.setVisible(false);
+    this.gameClearCoinsText.setVisible(false);
+
+    // ゲームオーバー / ゲームクリア時に表示されるタイトル画面戻りボタン
+    this.titleButton = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT - 100, 160, 44, 0x333355, 0.9);
+    this.titleButton.setOrigin(0.5, 0.5);
+    this.titleButton.setVisible(false);
+
+    this.titleButtonText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 100, 'Title', {
+      fontFamily: 'monospace',
+      fontSize: '24px',
+      color: '#ffffff',
+    });
+    this.titleButtonText.setOrigin(0.5, 0.5);
+    this.titleButtonText.setVisible(false);
 
     this.setupInput();
   }
@@ -156,6 +193,8 @@ export class MainScene extends Phaser.Scene {
     if (this.gameOver) {
       if (this.keys.restart.isDown) {
         this.restart();
+      } else if (this.isTitleButtonPressed()) {
+        this.goTitle();
       }
       return;
     }
@@ -642,7 +681,14 @@ export class MainScene extends Phaser.Scene {
     this.gameOver = true;
     this.clearAllObjects();
     this.gameOverText.setVisible(true);
+    this.gameOverCoinsText.setText(`Coins: ${this.earnCoins(false)}`);
+    this.gameOverCoinsText.setVisible(true);
+    this.gameOverHint.setY(GAME_HEIGHT / 2 + 45); // コイン表示の下にリスタートヒントを配置
     this.gameOverHint.setVisible(true);
+    this.titleButton.setVisible(true);
+    this.titleButtonText.setVisible(true);
+    // 死亡時にマウスを長押ししていた場合の誤発射を防ぐ
+    this.titleButtonWasDown = this.input.mousePointer.leftButtonDown();
   }
 
   // 最終ボス撃破時のゲームクリア終了 (ゲームオーバーと同じ扱い: Rキーでリスタート可能)
@@ -652,8 +698,50 @@ export class MainScene extends Phaser.Scene {
     this.gameClearText.setVisible(true);
     this.gameClearScoreText.setText(`Score: ${this.score}`);
     this.gameClearScoreText.setVisible(true);
-    this.gameOverHint.setY(GAME_HEIGHT / 2 + 50); // スコア表示の下にリスタートヒントを配置
+    this.gameClearCoinsText.setText(`Coins: ${this.earnCoins(true)}`);
+    this.gameClearCoinsText.setVisible(true);
+    this.gameOverHint.setY(GAME_HEIGHT / 2 + 65); // スコア表示の下にリスタートヒントを配置
     this.gameOverHint.setVisible(true);
+    this.titleButton.setVisible(true);
+    this.titleButtonText.setVisible(true);
+    // 最終ボス撃破時にマウスを長押ししていた場合の誤発射を防ぐ
+    this.titleButtonWasDown = this.input.mousePointer.leftButtonDown();
+  }
+
+  // タイトル画面へ戻る
+  private goTitle(): void {
+    this.scene.start('TitleScene');
+  }
+
+  // タイトル画面戻りボタンの押下判定。
+  // 押下 (up -> down) のエッジで反応するため、死亡時にマウスを長押ししていた場合の誤発射を防ぐ
+  private isTitleButtonPressed(): boolean {
+    const pointer = this.input.mousePointer;
+    if (!pointer || !pointer.leftButtonDown()) {
+      this.titleButtonWasDown = false;
+      return false;
+    }
+    if (this.titleButtonWasDown) {
+      return false;
+    }
+    this.titleButtonWasDown = true;
+    return this.isPointInRect(
+      pointer.x,
+      pointer.y,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT - 100,
+      160,
+      44,
+    );
+  }
+
+  // 終了時のコイン獲得 (game over: score / 20000、game clear: score / 10000、小数点以下切り下げ)。
+  // 獲得コインを localStorage に保持済みコインと合計して保存し、獲得分を返す
+  private earnCoins(gameClear: boolean): number {
+    const divisor = gameClear ? COIN.gameClearDivisor : COIN.gameOverDivisor;
+    const coins = Math.floor(this.score / divisor);
+    CoinStore.save(CoinStore.load() + coins);
+    return coins;
   }
 
   private clearAllObjects(): void {
@@ -695,10 +783,15 @@ export class MainScene extends Phaser.Scene {
     this.spawnLevel = 0;
     this.gameOver = false;
     this.gameOverText.setVisible(false);
-    this.gameOverHint.setY(GAME_HEIGHT / 2 + 30); // ゲームオーバー表示の位置に戻す
+    this.gameOverHint.setY(GAME_HEIGHT / 2 + 45); // ゲームオーバー表示の位置に戻す
     this.gameOverHint.setVisible(false);
     this.gameClearText.setVisible(false);
     this.gameClearScoreText.setVisible(false);
+    this.gameOverCoinsText.setVisible(false);
+    this.gameClearCoinsText.setVisible(false);
+    this.titleButton.setVisible(false);
+    this.titleButtonText.setVisible(false);
+    this.titleButtonWasDown = false;
     if (this.flash && this.flash.active) {
       this.flash.destroy();
     }
@@ -716,5 +809,9 @@ export class MainScene extends Phaser.Scene {
     const dy = y2 - y1;
     const sum = r1 + r2;
     return dx * dx + dy * dy < sum * sum;
+  }
+
+  private isPointInRect(x: number, y: number, cx: number, cy: number, w: number, h: number): boolean {
+    return Math.abs(x - cx) <= w / 2 && Math.abs(y - cy) <= h / 2;
   }
 }
