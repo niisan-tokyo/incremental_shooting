@@ -18,6 +18,7 @@ import {
   COIN,
 } from '../config';
 import { CoinStore } from '../utils/CoinStore';
+import { UpgradeStore, UpgradeState } from '../utils/UpgradeStore';
 import { Bullet } from '../entities/Bullet';
 import { Enemy, ENEMY_BASE_RADIUS } from '../entities/Enemy';
 import { Leader } from '../entities/Leader';
@@ -67,7 +68,8 @@ export class MainScene extends Phaser.Scene {
   };
   private score = 0;
   private playerHp = PLAYER.baseHp;
-  private playerAttack = PLAYER.baseAttack; // 攻撃力 (弾丸1回のHP減少量)
+  private playerAttack = PLAYER.baseAttack; // 攻撃力レベル (弾丸1回のHP減少量の基準値)
+  private upgrades!: UpgradeState; // 永続アップグレードの購入回数
   private playerBulletSize = BULLET.baseSize; // 弾丸サイズ (BULLET.baseSize ~ BULLET.maxSize)
   private playerAttackIntervalLevel = 1; // 攻撃間隔レベル (1 ~ PLAYER.maxAttackIntervalLevel)
   private playerSpeedLevel = 1; // 移動速度レベル (1 ~ PLAYER.maxSpeedLevel)
@@ -187,6 +189,10 @@ export class MainScene extends Phaser.Scene {
     this.titleButtonText.setVisible(false);
 
     this.setupInput();
+
+    // シーン開始時は永続アップグレードを読み込み、ゲーム状態を初期値にリセットする
+    this.upgrades = UpgradeStore.load();
+    this.restart();
   }
 
   update(_time: number, delta: number): void {
@@ -504,9 +510,9 @@ export class MainScene extends Phaser.Scene {
       for (let e = 0; e < enemies.length; e++) {
         const enemy = enemies[e] as Enemy;
         if (!enemy.active) continue;
-        if (this.isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
-          this.bullets.remove(bullet, true, true);
-          enemy.hp -= this.playerAttack;
+          if (this.isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
+            this.bullets.remove(bullet, true, true);
+            enemy.hp -= this.getAttackPower();
           if (enemy.hp <= 0) {
             this.enemies.remove(enemy, true, true);
             this.onEnemyDefeated(enemy);
@@ -597,31 +603,44 @@ export class MainScene extends Phaser.Scene {
     this.flash = rect;
   }
 
-  // アイテムの効果適用。最大値に達しているアイテムは HP1 増加に代用される
+  // アイテムの効果適用。最大値に達しているアイテムは HP 増加に代用される
   private applyItemEffect(kind: ItemKind): void {
     if (kind === 'hp') {
-      this.playerHp += 1;
+      this.playerHp += this.getHpGain();
     } else if (kind === 'attack') {
       this.playerAttack += 1;
     } else if (kind === 'size') {
       if (this.playerBulletSize < BULLET.maxSize) {
         this.playerBulletSize += 1;
       } else {
-        this.playerHp += 1;
+        this.playerHp += this.getHpGain();
       }
     } else if (kind === 'attackInterval') {
-      if (this.playerAttackIntervalLevel < PLAYER.maxAttackIntervalLevel) {
+      // 攻撃間隔レベルの最大値も購入回数分上昇
+      const maxLevel = PLAYER.maxAttackIntervalLevel + this.upgrades.attackInterval;
+      if (this.playerAttackIntervalLevel < maxLevel) {
         this.playerAttackIntervalLevel += 1;
       } else {
-        this.playerHp += 1;
+        this.playerHp += this.getHpGain();
       }
     } else if (kind === 'speed') {
       if (this.playerSpeedLevel < PLAYER.maxSpeedLevel) {
         this.playerSpeedLevel += 1;
       } else {
-        this.playerHp += 1;
+        this.playerHp += this.getHpGain();
       }
     }
+  }
+
+  // HP上昇アイテム取得時のHP上昇量 (1 + 購入回数)
+  private getHpGain(): number {
+    return 1 + this.upgrades.hp;
+  }
+
+  // 攻撃力の計算値: floor(購入回数 * 0.9 + 攻撃力レベル * (1 + 0.1 * 購入回数))
+  private getAttackPower(): number {
+    const p = this.upgrades.attackPower;
+    return Math.floor(p * 0.9 + this.playerAttack * (1 + 0.1 * p));
   }
 
   // レベル N の攻撃間隔 (ms): レベル1の値を 1/N 倍
@@ -640,7 +659,7 @@ export class MainScene extends Phaser.Scene {
 
   private updateAttackText(): void {
     this.attackText.setText(
-      `ATK: ${this.playerAttack} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel}`,
+      `ATK: ${this.getAttackPower()} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel}`,
     );
   }
 
@@ -759,7 +778,8 @@ export class MainScene extends Phaser.Scene {
     this.playerHp = PLAYER.baseHp;
     this.playerAttack = PLAYER.baseAttack;
     this.playerBulletSize = BULLET.baseSize;
-    this.playerAttackIntervalLevel = 1;
+    // 攻撃間隔レベルの初期値は 1 + 購入回数
+    this.playerAttackIntervalLevel = 1 + this.upgrades.attackInterval;
     this.playerSpeedLevel = 1;
     this.updateHpText();
     this.updateAttackText();

@@ -4,6 +4,13 @@ import { TitleScene } from './scenes/TitleScene';
 import { MainScene } from './scenes/MainScene';
 import { ShopScene } from './scenes/ShopScene';
 
+// ヘッドレス検証用のゲームインスタンス公開
+declare global {
+  interface Window {
+    __game: Phaser.Game;
+  }
+}
+
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   width: GAME_WIDTH,
@@ -13,4 +20,5 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [TitleScene, MainScene, ShopScene],
 };
 
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+window.__game = game;

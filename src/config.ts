@@ -22,7 +22,7 @@ export const BULLET = {
   speed: 420, // px / sec
   radius: 4,
   color: 0xfff176,
-  cooldown: 90, // ms (攻撃間隔レベル5の攻撃間隔)
+  cooldown: 150, // ms (攻撃間隔レベル5の攻撃間隔)
   baseCooldownLevel: 5, // 上記 cooldown が対応するレベル (攻撃間隔 = 基本攻撃間隔 / レベル)
   baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
   maxSize: 10, // 最大弾丸サイズ
@@ -87,6 +87,26 @@ export const COIN = {
   gameOverDivisor: 20000, // game over時のコイン = floor(スコア / 20000)
   gameClearDivisor: 10000, // game clear時のコイン = floor(スコア / 10000)
   localStorageKey: 'incremental_shooting_coins', // 保有コインのlocalStorage保存キー
+};
+
+// 永続アップグレード。購入回数は localStorage に永続保存される
+export const UPGRADE = {
+  localStorageKey: 'incremental_shooting_upgrades', // 各アップグレードの購入回数保存キー
+  attackPower: {
+    maxPurchases: Infinity, // 購入制限なし
+    // 攻撃力の計算値 = floor(購入回数 * 0.9 + 攻撃力レベル * (1 + 0.1 * 購入回数))
+    coinCost: (purchases: number) => 10 * 2 ** purchases, // 購入に必要なコイン数
+  },
+  hp: {
+    maxPurchases: Infinity, // 購入制限なし
+    // HP上昇アイテム取得時のHP上昇量 = 1 + 購入回数
+    coinCost: (purchases: number) => 10 * 2 ** purchases, // 購入に必要なコイン数
+  },
+  attackInterval: {
+    maxPurchases: 5, // 購入回数上限
+    // 攻撃間隔レベルの初期値 = 1 + 購入回数 (最大値も +購入回数)
+    coinCost: (purchases: number) => 5 * 10 ** (1 + purchases), // 購入に必要なコイン数
+  },
 };
 
 export const DIFFICULTY = {
