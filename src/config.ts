@@ -30,6 +30,7 @@ export const BULLET = {
 
 export const ENEMY = {
   speed: 90, // px / sec
+  minDownSpeed: 60, // px / sec (下方向速度の下限。敵は常にこれ以上下向きに移動し、回避可能)
   color: 0xff4444,
   spawnInterval: 1100, // ms
   baseHp: 1,
@@ -42,10 +43,12 @@ export const LEADER = {
 
 export const KILL_TO_LEADER = 5; // 通常敵をN体撃破ごとにリーダーが出現
 export const KILL_TO_BOSS = 200; // 通常敵をN体撃破ごとにボスが出現
+export const FINAL_BOSS_NUMBER = 3; // 最終ボスの出現回数 (このボスを撃破するとゲームクリア)
 
 export const BOSS = {
   sizeMultiplier: 5, // 通常敵の5倍のサイズ
   hpMultiplier: 100, // 通常敵の100倍のHP
+  finalHpMultiplier: 2, // 最終ボスのHPは通常ボスのN倍
   speed: 80, // px / sec (画面上部半分でランダム移動)
   color: 0xff2288, // ボスの色 (通常敵・リーダーとの区別)
   laserSpeed: 300, // px / sec (レーザー弾の速度)

@@ -48,12 +48,17 @@ export class Enemy extends Phaser.GameObjects.Triangle {
   }
 
   // プレイヤーを追う (シーン側が update 内で呼ぶ。Phaser が自動で呼ぶ update とは名前を分けてある)
+  // 下方向の速度は ENEMY.minDownSpeed 未満にならないように補正する (自機が回避できるように)
   move(delta: number, playerX: number, playerY: number): void {
-    const angle = Phaser.Math.Angle.Between(this.x, this.y, playerX, playerY);
-    const speed = ENEMY.speed * (delta / 1000);
-    this.setPosition(
-      this.x + Math.cos(angle) * speed,
-      this.y + Math.sin(angle) * speed,
-    );
+    const dx = playerX - this.x;
+    const dy = playerY - this.y;
+    const dist = Math.hypot(dx, dy);
+    let vx = (dx / dist) * ENEMY.speed;
+    let vy = (dy / dist) * ENEMY.speed;
+    if (vy < ENEMY.minDownSpeed) {
+      vy = ENEMY.minDownSpeed;
+    }
+    const dt = delta / 1000;
+    this.setPosition(this.x + vx * dt, this.y + vy * dt);
   }
 }

@@ -10,6 +10,7 @@ import {
   BOSS,
   KILL_TO_LEADER,
   KILL_TO_BOSS,
+  FINAL_BOSS_NUMBER,
   DIFFICULTY,
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
@@ -43,6 +44,8 @@ export class MainScene extends Phaser.Scene {
   private bossHpBarFill!: Phaser.GameObjects.Rectangle;
   private gameOverText!: Phaser.GameObjects.Text;
   private gameOverHint!: Phaser.GameObjects.Text;
+  private gameClearText!: Phaser.GameObjects.Text;
+  private gameClearScoreText!: Phaser.GameObjects.Text;
   private keys!: {
     up: Phaser.Input.Keyboard.Key;
     down: Phaser.Input.Keyboard.Key;
@@ -71,6 +74,7 @@ export class MainScene extends Phaser.Scene {
   private spawnInterval = ENEMY.spawnInterval; // 現在の生成間隔 (ms)
   private spawnLevel = 0;
   private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
+  private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
 
   constructor() {
     super('MainScene');
@@ -128,6 +132,22 @@ export class MainScene extends Phaser.Scene {
     this.gameOverHint.setOrigin(0.5, 0.5);
     this.gameOverText.setVisible(false);
     this.gameOverHint.setVisible(false);
+
+    this.gameClearText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 35, 'GAME CLEAR', {
+      fontFamily: 'monospace',
+      fontSize: '48px',
+      color: '#44ff44',
+    });
+    this.gameClearText.setOrigin(0.5, 0.5);
+
+    this.gameClearScoreText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 15, 'Score: 0', {
+      fontFamily: 'monospace',
+      fontSize: '24px',
+      color: '#ffffff',
+    });
+    this.gameClearScoreText.setOrigin(0.5, 0.5);
+    this.gameClearText.setVisible(false);
+    this.gameClearScoreText.setVisible(false);
 
     this.setupInput();
   }
@@ -288,10 +308,15 @@ export class MainScene extends Phaser.Scene {
   }
 
   private spawnBoss(): void {
+    this.bossCount += 1;
     const r = ENEMY_BASE_RADIUS * BOSS.sizeMultiplier;
     const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
     const y = GAME_HEIGHT / 4; // 画面上部半分の中央から出現
-    const boss = new Boss(this, x, y, this.enemyHp * BOSS.hpMultiplier);
+    const hpMultiplier =
+      this.bossCount === FINAL_BOSS_NUMBER
+        ? BOSS.hpMultiplier * BOSS.finalHpMultiplier
+        : BOSS.hpMultiplier;
+    const boss = new Boss(this, x, y, this.enemyHp * hpMultiplier);
     this.enemies.add(boss, true);
     this.boss = boss;
     this.bossLaserTimer = 0;
@@ -506,10 +531,15 @@ export class MainScene extends Phaser.Scene {
   }
 
   private onBossDefeated(boss: Boss): void {
-    this.dropBossItems(boss.x, boss.y);
     this.boss = null;
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
+    if (this.bossCount === FINAL_BOSS_NUMBER) {
+      // 最終ボス撃破 → ゲームクリア (ゲームオーバーと同じ扱いで終了)
+      this.endGameClear();
+      return;
+    }
+    this.dropBossItems(boss.x, boss.y);
   }
 
   private showFlash(): void {
@@ -610,14 +640,29 @@ export class MainScene extends Phaser.Scene {
 
   private endGame(): void {
     this.gameOver = true;
+    this.clearAllObjects();
+    this.gameOverText.setVisible(true);
+    this.gameOverHint.setVisible(true);
+  }
+
+  // 最終ボス撃破時のゲームクリア終了 (ゲームオーバーと同じ扱い: Rキーでリスタート可能)
+  private endGameClear(): void {
+    this.gameOver = true;
+    this.clearAllObjects();
+    this.gameClearText.setVisible(true);
+    this.gameClearScoreText.setText(`Score: ${this.score}`);
+    this.gameClearScoreText.setVisible(true);
+    this.gameOverHint.setY(GAME_HEIGHT / 2 + 50); // スコア表示の下にリスタートヒントを配置
+    this.gameOverHint.setVisible(true);
+  }
+
+  private clearAllObjects(): void {
     this.bullets.clear(true, true);
     this.enemies.clear(true, true);
     this.items.clear(true, true);
     this.lasers.clear(true, true);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
-    this.gameOverText.setVisible(true);
-    this.gameOverHint.setVisible(true);
   }
 
   private restart(): void {
@@ -642,6 +687,7 @@ export class MainScene extends Phaser.Scene {
     this.lastShotTime = 0;
     this.spawnTimer = 0;
     this.killCount = 0;
+    this.bossCount = 0;
     this.difficultyTime = 0;
     this.enemyHp = ENEMY.baseHp;
     this.enemyHpLevel = 0;
@@ -649,7 +695,10 @@ export class MainScene extends Phaser.Scene {
     this.spawnLevel = 0;
     this.gameOver = false;
     this.gameOverText.setVisible(false);
+    this.gameOverHint.setY(GAME_HEIGHT / 2 + 30); // ゲームオーバー表示の位置に戻す
     this.gameOverHint.setVisible(false);
+    this.gameClearText.setVisible(false);
+    this.gameClearScoreText.setVisible(false);
     if (this.flash && this.flash.active) {
       this.flash.destroy();
     }
