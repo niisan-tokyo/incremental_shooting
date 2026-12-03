@@ -93,9 +93,12 @@ export class MainScene extends Phaser.Scene {
     this.stars = this.add.graphics();
     this.drawStars(this.stars);
 
+    // シーン開始時は永続アップグレードを読み込み、ゲーム状態を初期値にリセットする
+    this.upgrades = UpgradeStore.load();
+
     this.player = this.add.graphics();
-    this.drawPlayer(this.player);
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
+    this.drawPlayer(this.player);
 
     this.bullets = this.add.group();
     this.enemies = this.add.group();
@@ -190,8 +193,6 @@ export class MainScene extends Phaser.Scene {
 
     this.setupInput();
 
-    // シーン開始時は永続アップグレードを読み込み、ゲーム状態を初期値にリセットする
-    this.upgrades = UpgradeStore.load();
     this.restart();
   }
 
@@ -246,8 +247,18 @@ export class MainScene extends Phaser.Scene {
       .lineTo(12, 12)
       .lineTo(-12, 12)
       .closePath()
-      .fillStyle(PLAYER.color)
+      .fillStyle(this.getPlayerColor())
       .fill();
+  }
+
+  // 攻撃力による自機の色 (攻撃力が高いほど青から赤へ変化)
+  private getPlayerColor(): number {
+    const atk = this.getAttackPower();
+    const t = Math.min(1, atk / 16);
+    const r = Math.round(0x33 + (0xff - 0x33) * t);
+    const g = Math.round(0xaa + (0x44 - 0xaa) * t);
+    const b = Math.round(0xff + (0x88 - 0xff) * t);
+    return (r << 16) | (g << 8) | b;
   }
 
   private drawStars(graphics: Phaser.GameObjects.Graphics): void {
@@ -609,6 +620,7 @@ export class MainScene extends Phaser.Scene {
       this.playerHp += this.getHpGain();
     } else if (kind === 'attack') {
       this.playerAttack += 1;
+      this.drawPlayer(this.player); // 攻撃力による自機の色を反映
     } else if (kind === 'size') {
       if (this.playerBulletSize < BULLET.maxSize) {
         this.playerBulletSize += 1;
@@ -624,7 +636,9 @@ export class MainScene extends Phaser.Scene {
         this.playerHp += this.getHpGain();
       }
     } else if (kind === 'speed') {
-      if (this.playerSpeedLevel < PLAYER.maxSpeedLevel) {
+      // 移動速度レベルの最大値も購入回数分上昇
+      const maxLevel = PLAYER.maxSpeedLevel + this.upgrades.speed;
+      if (this.playerSpeedLevel < maxLevel) {
         this.playerSpeedLevel += 1;
       } else {
         this.playerHp += this.getHpGain();
@@ -780,7 +794,9 @@ export class MainScene extends Phaser.Scene {
     this.playerBulletSize = BULLET.baseSize;
     // 攻撃間隔レベルの初期値は 1 + 購入回数
     this.playerAttackIntervalLevel = 1 + this.upgrades.attackInterval;
-    this.playerSpeedLevel = 1;
+    // 移動速度レベルの初期値は 1 + 購入回数
+    this.playerSpeedLevel = 1 + this.upgrades.speed;
+    this.drawPlayer(this.player); // アップグレード反映後の色で自機を描画
     this.updateHpText();
     this.updateAttackText();
     this.bullets.clear(true, true);

@@ -107,6 +107,11 @@ export const UPGRADE = {
     // 攻撃間隔レベルの初期値 = 1 + 購入回数 (最大値も +購入回数)
     coinCost: (purchases: number) => 5 * 10 ** (1 + purchases), // 購入に必要なコイン数
   },
+  speed: {
+    maxPurchases: 10, // 購入回数上限
+    // 移動速度レベルの初期値 = 1 + 購入回数 (最大値も +購入回数)
+    coinCost: (purchases: number) => 10 * 4 ** purchases, // 購入に必要なコイン数
+  },
 };
 
 export const DIFFICULTY = {
