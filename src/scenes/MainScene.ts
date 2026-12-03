@@ -4,6 +4,7 @@ import {
   GAME_HEIGHT,
   PLAYER,
   BULLET,
+  DRONE,
   LEADER,
   ITEM,
   BOSS,
@@ -13,6 +14,7 @@ import {
   FLASH,
   COIN,
   STAGES,
+  UPGRADE,
   StageConfig,
   StageId,
 } from '../config';
@@ -27,6 +29,8 @@ import {
   getPlayerColor,
   getPlayerSpeed,
   getPenetrateAttack,
+  getSpreadAngle,
+  getSpreadCount,
   isColliding,
   rollItemKind,
 } from '../utils/GameMath';
@@ -36,6 +40,7 @@ import { Leader } from '../entities/Leader';
 import { Boss } from '../entities/Boss';
 import { Laser } from '../entities/Laser';
 import { Item, ItemKind } from '../entities/Item';
+import { Drone } from '../entities/Drone';
 
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Graphics;
@@ -44,6 +49,8 @@ export class MainScene extends Phaser.Scene {
   private enemies!: Phaser.GameObjects.Group;
   private items!: Phaser.GameObjects.Group;
   private lasers!: Phaser.GameObjects.Group;
+  private drones!: Phaser.GameObjects.Group;
+  private playerHistory: { x: number; y: number }[] = []; // 自機の位置履歴 (ドローンの追従用)
   private boss: Boss | null = null;
   private scoreText!: Phaser.GameObjects.Text;
   private hpText!: Phaser.GameObjects.Text;
@@ -116,6 +123,13 @@ export class MainScene extends Phaser.Scene {
     this.enemies = this.add.group();
     this.items = this.add.group();
     this.lasers = this.add.group();
+    this.drones = this.add.group();
+
+    // ドローンは自機の生成位置から追加 (数量は購入回数)
+    for (let i = 0; i < this.upgrades.drone; i++) {
+      const drone = new Drone(this, GAME_WIDTH / 2, PLAYER.spawnY);
+      this.drones.add(drone, true);
+    }
 
     this.scoreText = this.add.text(12, 12, 'Score: 0', {
       fontFamily: 'monospace',
@@ -220,6 +234,7 @@ export class MainScene extends Phaser.Scene {
 
     this.updateDifficulty(delta);
     this.updatePlayer(delta);
+    this.updateDrones();
     this.updateBullets(delta);
     this.updateEnemies(delta);
     this.updateBoss(delta);
@@ -297,9 +312,20 @@ export class MainScene extends Phaser.Scene {
     const x = Phaser.Math.Clamp(this.player.x + dx * speed, PLAYER.radius, GAME_WIDTH - PLAYER.radius);
     const y = Phaser.Math.Clamp(this.player.y + dy * speed, PLAYER.radius, GAME_HEIGHT - PLAYER.radius);
     this.player.setPosition(x, y);
+    this.pushPlayerHistory(x, y);
 
     const pointer = this.input.mousePointer;
     this.player.rotation = Phaser.Math.Angle.Between(this.player.x, this.player.y, pointer.x, pointer.y);
+  }
+
+  // 自機の位置履歴に現在の位置を追加 (ドローンの追従用)。最大長を保持
+  private pushPlayerHistory(x: number, y: number): void {
+    this.playerHistory.push({ x, y });
+    // 最後のドローンの追従遅延 (ドローン数 × followDelayFrames) より長い履歴を保持
+    const maxDelay = DRONE.followDelayFrames * (UPGRADE.drone.maxPurchases + 1);
+    if (this.playerHistory.length > maxDelay + 1) {
+      this.playerHistory.shift();
+    }
   }
 
   private updateBullets(delta: number): void {
@@ -346,10 +372,27 @@ export class MainScene extends Phaser.Scene {
 
     const angle = this.player.rotation;
     const penetrate = this.upgrades.penetrate > 0;
+    const spreadCount = getSpreadCount(this.upgrades.spread);
+
+    // 自機発射 (同時発射: 前方 60 度の範囲に等間隔)
+    for (let i = 0; i < spreadCount; i++) {
+      this.spawnBullet(this.player.x, this.player.y, angle + getSpreadAngle(i, spreadCount), penetrate);
+    }
+
+    // ドローンは自機と同一の弾丸を自機の位置から発射
+    const drones = this.drones.getChildren() as Drone[];
+    for (const drone of drones) {
+      for (let i = 0; i < spreadCount; i++) {
+        this.spawnBullet(drone.x, drone.y, angle + getSpreadAngle(i, spreadCount), penetrate);
+      }
+    }
+  }
+
+  private spawnBullet(x: number, y: number, angle: number, penetrate: boolean): void {
     const bullet = new Bullet(
       this,
-      this.player.x + Math.cos(angle) * 20,
-      this.player.y + Math.sin(angle) * 20,
+      x + Math.cos(angle) * 20,
+      y + Math.sin(angle) * 20,
       Math.cos(angle) * BULLET.speed,
       Math.sin(angle) * BULLET.speed,
       this.playerBulletSize,
@@ -357,6 +400,28 @@ export class MainScene extends Phaser.Scene {
       penetrate,
     );
     this.bullets.add(bullet, true);
+  }
+
+  // ドローンは自機、もしくはひとつ前のドローンから 5 フレーム遅れて追従する。
+  // ドローン i の位置 = 自機の (i+1) * 5 フレーム前の位置 (追従は純粋な遅延コピーのため等価)
+  private updateDrones(): void {
+    const drones = this.drones.getChildren() as Drone[];
+    for (let i = 0; i < drones.length; i++) {
+      const delay = DRONE.followDelayFrames * (i + 1);
+      const target = this.getPlayerPositionDelay(delay);
+      drones[i].x = target.x;
+      drones[i].y = target.y;
+    }
+  }
+
+  // 自機の N フレーム前の位置 (履歴が足りない場合は最も古い位置、履歴が空なら現在の位置)
+  private getPlayerPositionDelay(frames: number): { x: number; y: number } {
+    const history = this.playerHistory;
+    const index = history.length - 1 - frames;
+    if (index < 0) {
+      return history.length > 0 ? history[0] : { x: this.player.x, y: this.player.y };
+    }
+    return history[index];
   }
 
   private spawnEnemy(): void {
@@ -700,7 +765,7 @@ export class MainScene extends Phaser.Scene {
   private updateAttackText(): void {
     const penetrate = this.upgrades.penetrate > 0 ? ' | PEN' : '';
     this.attackText.setText(
-      `ATK: ${this.getAttackPower()} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel}${penetrate}`,
+      `ATK: ${this.getAttackPower()} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel} | SPR: ${getSpreadCount(this.upgrades.spread)} | DRN: ${this.upgrades.drone}${penetrate}`,
     );
   }
 
@@ -834,6 +899,11 @@ export class MainScene extends Phaser.Scene {
     this.enemies.clear(true, true);
     this.items.clear(true, true);
     this.lasers.clear(true, true);
+    this.playerHistory = [];
+    for (const drone of this.drones.getChildren() as Drone[]) {
+      drone.x = GAME_WIDTH / 2;
+      drone.y = PLAYER.spawnY;
+    }
     this.boss = null;
     this.bossLaserTimer = 0;
     this.bossHpBarBg.setVisible(false);

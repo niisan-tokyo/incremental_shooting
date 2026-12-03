@@ -9,6 +9,8 @@ import {
   getPlayerColor,
   getPlayerSpeed,
   getPenetrateAttack,
+  getSpreadAngle,
+  getSpreadCount,
   isColliding,
   rollItemKind,
 } from '../../src/utils/GameMath';
@@ -73,6 +75,39 @@ describe('GameMath', () => {
 
     it('最小値は 1 (攻撃力 2 / 敵HP 1 → floor(0.5) = 0 → 1)', () => {
       expect(getPenetrateAttack(2, 1)).toBe(1);
+    });
+  });
+
+  describe('同時発射 (getSpreadCount / getSpreadAngle)', () => {
+    it('getSpreadCount: 2 * 購入回数 + 1', () => {
+      expect(getSpreadCount(0)).toBe(1);
+      expect(getSpreadCount(1)).toBe(3);
+      expect(getSpreadCount(2)).toBe(5);
+    });
+
+    it('getSpreadAngle: 1 発のときは 0', () => {
+      expect(getSpreadAngle(0, 1)).toBe(0);
+    });
+
+    it('getSpreadAngle: 3 発のとき -30/0/+30 度 (report018)', () => {
+      const deg = (r: number) => (r * 180) / Math.PI;
+      expect(deg(getSpreadAngle(0, 3))).toBeCloseTo(-30);
+      expect(deg(getSpreadAngle(1, 3))).toBeCloseTo(0);
+      expect(deg(getSpreadAngle(2, 3))).toBeCloseTo(30);
+    });
+
+    it('getSpreadAngle: 5 発のとき -30/-15/0/+15/+30 度 (report018)', () => {
+      const deg = (r: number) => (r * 180) / Math.PI;
+      expect(deg(getSpreadAngle(0, 5))).toBeCloseTo(-30);
+      expect(deg(getSpreadAngle(1, 5))).toBeCloseTo(-15);
+      expect(deg(getSpreadAngle(2, 5))).toBeCloseTo(0);
+      expect(deg(getSpreadAngle(3, 5))).toBeCloseTo(15);
+      expect(deg(getSpreadAngle(4, 5))).toBeCloseTo(30);
+    });
+
+    it('getSpreadAngle: 端から端は 60 度 (report018)', () => {
+      const range = getSpreadAngle(4, 5) - getSpreadAngle(0, 5);
+      expect((range * 180) / Math.PI).toBeCloseTo(60);
     });
   });
 

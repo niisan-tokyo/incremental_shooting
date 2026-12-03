@@ -153,6 +153,8 @@ export const ICONS = {
   speed: { x: 240, y: 415 },
   penetrate: { x: 335, y: 225 },
   itemRange: { x: 145, y: 225 },
+  spread: { x: 145, y: 415 },
+  drone: { x: 335, y: 415 },
 } as const;
 
 export async function hoverIcon(page: Page, key: keyof typeof ICONS): Promise<void> {
@@ -178,12 +180,14 @@ export async function clickPanelBuyButton(page: Page): Promise<void> {
 
 // 一覧表示モードの行的購入ボタン (ROW_BUTTON_X = 395, ROW_Y により各アップグレードの y)
 export const ROW_BUTTONS = {
-  attackPower: { x: 395, y: 205 },
-  hp: { x: 395, y: 283 },
-  attackInterval: { x: 395, y: 361 },
-  speed: { x: 395, y: 439 },
-  penetrate: { x: 395, y: 517 },
-  itemRange: { x: 395, y: 595 },
+  attackPower: { x: 395, y: 190 },
+  hp: { x: 395, y: 245 },
+  attackInterval: { x: 395, y: 300 },
+  speed: { x: 395, y: 355 },
+  penetrate: { x: 395, y: 410 },
+  itemRange: { x: 395, y: 465 },
+  spread: { x: 395, y: 520 },
+  drone: { x: 395, y: 575 },
 } as const;
 
 export async function clickRowBuyButton(page: Page, key: keyof typeof ROW_BUTTONS): Promise<void> {

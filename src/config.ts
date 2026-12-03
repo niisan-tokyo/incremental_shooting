@@ -23,10 +23,17 @@ export const BULLET = {
   radius: 4,
   color: 0xfff176,
   penetrateColor: 0x44ffff, // 貫通弾の色
+  spreadAngle: 60, // 度 (同時発射の前方範囲)
   cooldown: 150, // ms (攻撃間隔レベル5の攻撃間隔)
   baseCooldownLevel: 5, // 上記 cooldown が対応するレベル (攻撃間隔 = 基本攻撃間隔 / レベル)
   baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
   maxSize: 10, // 最大弾丸サイズ
+};
+
+export const DRONE = {
+  followDelayFrames: 5, // フレーム (自機、もしくはひとつ前のドローンから遅れて追従)
+  radius: 5, // px (描画サイズ。当たり判定はなし)
+  color: 0x44ff99, // ドローンの色
 };
 
 export const ENEMY = {
@@ -130,6 +137,16 @@ export const UPGRADE = {
     maxPurchases: 5, // 購入回数上限
     // アイテム回収範囲 = 通常範囲 (アイテム半径 + 自機半径) × (1 + 購入回数)
     coinCost: (purchases: number) => 10 ** (2 + purchases), // 購入に必要なコイン数
+  },
+  spread: {
+    maxPurchases: 2, // 購入回数上限 (弾丸 1 発 → 3 発 → 5 発)
+    // 同時発射の弾丸数 = 2 * 購入回数 + 1 (前方 60 度の範囲に等間隔)
+    coinCost: (purchases: number) => 5 * 10 ** (2 + 2 * purchases), // 購入に必要なコイン数
+  },
+  drone: {
+    maxPurchases: 5, // 購入回数上限 (ドローンの数 = 購入回数)
+    // 自機に追従するドローンを 1 つずつ追加 (当たり判定なし)
+    coinCost: (purchases: number) => 5 * 10 ** (2 + 2 * purchases), // 購入に必要なコイン数
   },
 };
 

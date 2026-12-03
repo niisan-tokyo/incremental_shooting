@@ -341,4 +341,150 @@ describe('MainScene', () => {
     expect(result.right.y).toBeGreaterThan(result.y0[0]);
     expect(result.left.y).toBeGreaterThan(result.y0[1]);
   });
+
+  it('同時発射の弾丸数は 2*購入回数+1 (spread=0: 1発 / spread=1: 3発 / spread=2: 5発)', async ({ page }) => {
+    for (const [spread, expected] of [
+      [0, 1],
+      [1, 3],
+      [2, 5],
+    ] as const) {
+      await clearStorage(page);
+      await setStorage(page, {
+        [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, spread }),
+      });
+      // アップグレードは MainScene の create() で読むため、値を反映するために各回リロードして起動
+      await page.reload();
+      await waitForGameReady(page);
+      await startGame(page);
+      const bulletCount = await page.evaluate(() => {
+        const scene = window.__game.scene.getScene('MainScene') as unknown as {
+          tryShoot: () => void;
+          lastShotTime: number;
+          time: { now: number };
+          bullets: { getChildren: () => unknown[] };
+        };
+        scene.lastShotTime = scene.time.now - 1000;
+        scene.tryShoot();
+        return scene.bullets.getChildren().length;
+      });
+      expect(bulletCount).toBe(expected);
+    }
+  });
+
+  it('同時発射の弾は前方 60 度に等間隔で飛ぶ (spread=1 のとき ±30 度を含む)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, spread: 1 }),
+    });
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        tryShoot: () => void;
+        lastShotTime: number;
+        time: { now: number };
+        player: { rotation: number };
+        bullets: { getChildren: () => unknown[] };
+      };
+      scene.lastShotTime = scene.time.now - 1000;
+      scene.tryShoot();
+      const angle = (scene.player.rotation * 180) / Math.PI; // 度
+      const bullets = scene.bullets.getChildren() as { vx: number; vy: number }[];
+      const angles = bullets.map((b) => (Math.atan2(b.vy, b.vx) * 180) / Math.PI); // 度
+      return { angle, angles };
+    });
+    // 3 発: 中央 (角度) と ±30 度の 2 発
+    expect(result.angles.length).toBe(3);
+    // オフセットを [-180, 180) にWrapして比較
+    const offset = (a: number) => {
+      let d = a - result.angle;
+      while (d > 180) d -= 360;
+      while (d < -180) d += 360;
+      return d;
+    };
+    const sorted = result.angles.map(offset).sort((a, b) => a - b);
+    expect(sorted[0]).toBeCloseTo(-30, 1);
+    expect(sorted[1]).toBeCloseTo(0, 1);
+    expect(sorted[2]).toBeCloseTo(30, 1);
+  });
+
+  it('ドローンの生成数は購入回数 (drone=2 で 2 個)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, drone: 2 }),
+    });
+    await startGame(page);
+    const droneCount = await getSceneState(page, 'MainScene', (s) =>
+      (s as { drones: { getChildren: () => unknown[] } }).drones.getChildren().length,
+    );
+    expect(droneCount).toBe(2);
+  });
+
+  it('ドローンは自機の 5 フレーム前の位置に追従する', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, drone: 1 }),
+    });
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        player: { x: number; y: number };
+        playerHistory: { x: number; y: number }[];
+        drones: { getChildren: () => unknown[] };
+        updateDrones: () => void;
+      };
+      // 履歴を既知の値で設定 (最新が末尾)
+      scene.playerHistory = [
+        { x: 100, y: 100 },
+        { x: 110, y: 100 },
+        { x: 120, y: 100 },
+        { x: 130, y: 100 },
+        { x: 140, y: 100 },
+        { x: 150, y: 100 },
+        { x: 160, y: 100 },
+      ];
+      scene.player.x = 160;
+      scene.player.y = 100;
+      scene.updateDrones();
+      const drone = scene.drones.getChildren()[0] as { x: number; y: number };
+      return { droneX: drone.x, droneY: drone.y };
+    });
+    // ドローンは 5 フレーム前の位置 (110, 100) に追従する
+    expect(result.droneX).toBe(110);
+    expect(result.droneY).toBe(100);
+  });
+
+  it('ドローンは自機と同数の弾を発射する (drone=1 / spread=1 で計 6 発)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, spread: 1, drone: 1 }),
+    });
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        tryShoot: () => void;
+        lastShotTime: number;
+        time: { now: number };
+        bullets: { getChildren: () => unknown[] };
+        drones: { getChildren: () => unknown[] };
+      };
+      const droneCount = scene.drones.getChildren().length;
+      scene.lastShotTime = scene.time.now - 1000;
+      scene.tryShoot();
+      return { droneCount, bulletCount: scene.bullets.getChildren().length };
+    });
+    expect(result.droneCount).toBe(1);
+    // 自機 3 発 + ドローン 3 発 = 6 発
+    expect(result.bulletCount).toBe(6);
+  });
+
+  it('同時発射・ドローンを購入すると HUD に SPR / DRN が表示される', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, spread: 2, drone: 3 }),
+    });
+    await startGame(page);
+    const text = await getSceneText(page, 'MainScene', 'attackText');
+    expect(text).toContain('SPR: 5');
+    expect(text).toContain('DRN: 3');
+  });
 });

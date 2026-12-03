@@ -37,6 +37,19 @@ export function getPenetrateAttack(attack: number, hp: number): number {
   return Math.max(1, Math.floor((attack - hp) / 2));
 }
 
+// 同時発射の弾丸数: 2 * 購入回数 + 1
+export function getSpreadCount(purchases: number): number {
+  return 2 * purchases + 1;
+}
+
+// 同時発射の i 番目 (0 始まり) の弾丸の角度オフセット (ラジアン)。
+// 前方 BULLET.spreadAngle 度 (60 度) の範囲に N 発を等間隔で並べる (中央を向いている方向に置く)
+export function getSpreadAngle(index: number, count: number): number {
+  if (count <= 1) return 0;
+  const range = (BULLET.spreadAngle * Math.PI) / 180;
+  return (index - (count - 1) / 2) * (range / (count - 1));
+}
+
 // 攻撃力による自機の色 (攻撃力が高いほど青から赤へ変化)
 export function getPlayerColor(attackPower: number): number {
   const t = Math.min(1, attackPower / 16);

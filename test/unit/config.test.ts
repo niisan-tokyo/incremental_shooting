@@ -47,6 +47,20 @@ describe('UPGRADE コスト', () => {
     expect(UPGRADE.itemRange.coinCost(4)).toBe(10 ** 6);
   });
 
+  it('spread: 5 * 10^(2+2p) (report018)', () => {
+    expect(UPGRADE.spread.coinCost(0)).toBe(500);
+    expect(UPGRADE.spread.coinCost(1)).toBe(50000);
+    expect(UPGRADE.spread.coinCost(2)).toBe(5000000);
+  });
+
+  it('drone: 5 * 10^(2+2p) (report018)', () => {
+    expect(UPGRADE.drone.coinCost(0)).toBe(500);
+    expect(UPGRADE.drone.coinCost(1)).toBe(50000);
+    expect(UPGRADE.drone.coinCost(2)).toBe(5000000);
+    expect(UPGRADE.drone.coinCost(4)).toBe(5 * 10 ** 10);
+    expect(UPGRADE.drone.coinCost(5)).toBe(5 * 10 ** 12);
+  });
+
   it('購入回数上限', () => {
     expect(UPGRADE.attackPower.maxPurchases).toBe(Infinity);
     expect(UPGRADE.hp.maxPurchases).toBe(Infinity);
@@ -54,6 +68,8 @@ describe('UPGRADE コスト', () => {
     expect(UPGRADE.speed.maxPurchases).toBe(10);
     expect(UPGRADE.penetrate.maxPurchases).toBe(1);
     expect(UPGRADE.itemRange.maxPurchases).toBe(5);
+    expect(UPGRADE.spread.maxPurchases).toBe(2);
+    expect(UPGRADE.drone.maxPurchases).toBe(5);
   });
 });
 

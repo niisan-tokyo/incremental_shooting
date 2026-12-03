@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BULLET, GAME_WIDTH, GAME_HEIGHT, ITEM, UPGRADE } from '../config';
+import { BULLET, DRONE, GAME_WIDTH, GAME_HEIGHT, ITEM, UPGRADE } from '../config';
 import { CoinStore } from '../utils/CoinStore';
 import { UpgradeStore, UpgradeKey, UpgradeState } from '../utils/UpgradeStore';
 
@@ -67,6 +67,8 @@ export class ShopScene extends Phaser.Scene {
     speed: false,
     penetrate: false,
     itemRange: false,
+    spread: false,
+    drone: false,
   };
 
   constructor() {
@@ -139,6 +141,7 @@ export class ShopScene extends Phaser.Scene {
     // 貫通弾は攻撃力の右側・攻撃間隔の上側に配置 (攻撃力(240,225)と攻撃間隔(335,320)の
     // 外側に外向く三角形を作る)。
     // アイテム回収範囲は攻撃力の左側・HPの上側に配置 (貫通弾と左右対称)。
+    // 同時発射は速力の左側・HPの下側に配置 (下左)、ドローンは攻撃間隔の左側・HPの下側に配置 (下右)。
     const icons: Record<UpgradeKey, { x: number; y: number }> = {
       attackPower: { x: 240, y: 225 },
       hp: { x: 145, y: 320 },
@@ -146,6 +149,8 @@ export class ShopScene extends Phaser.Scene {
       speed: { x: 240, y: 415 },
       penetrate: { x: 335, y: 225 },
       itemRange: { x: 145, y: 225 },
+      spread: { x: 145, y: 415 },
+      drone: { x: 335, y: 415 },
     };
     this.icons = icons;
 
@@ -562,7 +567,7 @@ export class ShopScene extends Phaser.Scene {
 }
 
 // アップグレードの表示順
-const UPGRADE_ORDER: UpgradeKey[] = ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate', 'itemRange'];
+const UPGRADE_ORDER: UpgradeKey[] = ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate', 'itemRange', 'spread', 'drone'];
 
 // アップグレードのアイコンラベル (短縮)
 const UPGRADE_LABELS: Record<UpgradeKey, string> = {
@@ -572,6 +577,8 @@ const UPGRADE_LABELS: Record<UpgradeKey, string> = {
   speed: '速度',
   penetrate: '貫通',
   itemRange: '回収',
+  spread: '同時',
+  drone: 'ドローン',
 };
 
 // アップグレードのアイコン色
@@ -582,6 +589,8 @@ const UPGRADE_COLORS: Record<UpgradeKey, number> = {
   speed: ITEM.colors.speed,
   penetrate: BULLET.penetrateColor,
   itemRange: ITEM.pickupColor,
+  spread: BULLET.color,
+  drone: DRONE.color,
 };
 
 // 一覧表示モードの行ラベル・説明
@@ -592,6 +601,8 @@ const UPGRADE_ROW_LABELS: Record<UpgradeKey, string> = {
   speed: '移動速度上昇',
   penetrate: '貫通弾',
   itemRange: 'アイテム回収範囲',
+  spread: '同時発射',
+  drone: 'ドローン',
 };
 
 const UPGRADE_ROW_DESCS: Record<UpgradeKey, string> = {
@@ -601,6 +612,8 @@ const UPGRADE_ROW_DESCS: Record<UpgradeKey, string> = {
   speed: '移動速度レベルの初期値・最大値を上昇',
   penetrate: '弾は敵を貫通し、残りの攻撃力で直進',
   itemRange: 'アイテムの回収範囲を(1+購入回数)倍にする',
+  spread: '前方60度に2*回数+1発を等間隔で発射',
+  drone: '自機に追従し、自機と同数の弾を発射',
 };
 
 // ロック状態 (購入条件未達の貫通弾) のアイコン色
@@ -623,16 +636,18 @@ const ICON_RADIUS = 30;
 // 購入回数バッジの位置オフセット・半径
 const BADGE_OFFSET = 18;
 const BADGE_RADIUS = 11;
-// 一覧表示モードの行 (アップグレード 6 種類を 640px の画面に収めるため行高は 64)
+// 一覧表示モードの行 (アップグレード 8 種類を 640px の画面に収めるため行高は 50)
 const ROW_W = 440;
-const ROW_H = 64;
+const ROW_H = 50;
 const ROW_Y: Record<UpgradeKey, number> = {
-  attackPower: 205,
-  hp: 283,
-  attackInterval: 361,
-  speed: 439,
-  penetrate: 517,
-  itemRange: 595,
+  attackPower: 190,
+  hp: 245,
+  attackInterval: 300,
+  speed: 355,
+  penetrate: 410,
+  itemRange: 465,
+  spread: 520,
+  drone: 575,
 };
 const ROW_ICON_X = 55;
 const ROW_ICON_RADIUS = 16;
@@ -650,4 +665,6 @@ const DESCRIPTIONS: Record<UpgradeKey, string> = {
   speed: '移動速度上昇: 移動速度レベルの初期値・最大値を上昇',
   penetrate: '貫通弾: 弾は敵を貫通し、残りの攻撃力で直進',
   itemRange: 'アイテム回収範囲: 回収範囲を(1+購入回数)倍にする',
+  spread: '同時発射: 前方60度に2*回数+1発を等間隔で発射',
+  drone: 'ドローン: 自機に追従し、自機と同数の弾を発射',
 };
