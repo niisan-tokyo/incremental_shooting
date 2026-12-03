@@ -1,0 +1,152 @@
+// E2E テスト用 page ヘルパー。
+// 注: page.mouse.click は down/up が 1 フレーム内で終わるため Phaser の leftButtonDown() が
+// 一度も true にならずボタン操作がトリガーされない。必ず slowClick (down -> 80ms -> up) を使う。
+
+import type { Page } from 'puppeteer';
+
+// タイトル画面のボタン位置 (TitleScene: START_Y = 280, SHOP_Y = 360, x = 240)
+export const START_BTN = { x: 240, y: 280 };
+export const SHOP_BTN = { x: 240, y: 360 };
+
+export async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function slowClick(page: Page, x: number, y: number): Promise<void> {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await sleep(80);
+  await page.mouse.up();
+}
+
+export async function waitForGameReady(page: Page, timeout = 15000): Promise<void> {
+  await page.waitForFunction(
+    () => window.__game !== undefined && window.__game.isBooted,
+    { timeout },
+  );
+}
+
+export async function waitForScene(page: Page, name: string, timeout = 10000): Promise<void> {
+  await page.waitForFunction(
+    (sceneName: string) => window.__game.scene.isActive(sceneName),
+    { timeout },
+    name,
+  );
+}
+
+// localStorage を初期化 (テスト間で状態が漏れないようにする)
+export async function clearStorage(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    localStorage.clear();
+  });
+}
+
+// localStorage に初期値を設定 (シーン遷移前に呼ぶ。store はシーン create で読む)
+export async function setStorage(
+  page: Page,
+  values: Record<string, unknown>,
+): Promise<void> {
+  await page.evaluate((vals: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(vals)) {
+      localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    }
+  }, values);
+}
+
+// シーンインスタンスから値を取り出す (TS の private は実行時に存在するため直接参照可)。
+// puppeteer v26 では evaluate の引数として関数を渡せないため、関数の source を文字列化して
+// page 側で再構築する。
+export async function getSceneState<T>(page: Page, sceneName: string, selector: (scene: unknown) => T): Promise<T> {
+  return page.evaluate(
+    (name: string, selectorSource: string) => {
+      const scene = window.__game.scene.getScene(name);
+      if (scene === null) {
+        throw new Error(`scene ${name} not found`);
+      }
+      const selector = new Function('scene', `return (${selectorSource})`);
+      return selector()(scene);
+    },
+    sceneName,
+    selector.toString(),
+  );
+}
+
+// シーン内の Text オブジェクトのテキストを取得 (パス: 'badgeText.speed' / 'rows.attackPower.count' 等)
+export async function getSceneText(page: Page, sceneName: string, path: string): Promise<string> {
+  return page.evaluate(
+    (name: string, path: string) => {
+      const scene = window.__game.scene.getScene(name);
+      if (scene === null) {
+        throw new Error(`scene ${name} not found`);
+      }
+      let cur: unknown = scene;
+      for (const part of path.split('.')) {
+        cur = (cur as Record<string, unknown>)[part];
+      }
+      return (cur as { text: string }).text;
+    },
+    sceneName,
+    path,
+  );
+}
+
+// タイトル画面からショップへ
+export async function openShop(page: Page): Promise<void> {
+  await slowClick(page, SHOP_BTN.x, SHOP_BTN.y);
+  await waitForScene(page, 'ShopScene');
+}
+
+// タイトル画面からゲームへ
+export async function startGame(page: Page): Promise<void> {
+  await slowClick(page, START_BTN.x, START_BTN.y);
+  await waitForScene(page, 'MainScene');
+}
+
+// ショップ画面のアイコンに hover する (パネル表示)
+// アイコン位置 (ひし形の頂点, 中心 (240,320), 半径 95)
+export const ICONS = {
+  attackPower: { x: 240, y: 225 },
+  hp: { x: 145, y: 320 },
+  attackInterval: { x: 335, y: 320 },
+  speed: { x: 240, y: 415 },
+} as const;
+
+export async function hoverIcon(page: Page, key: keyof typeof ICONS): Promise<void> {
+  // 先に中立的な位置 (240, 100) へ移動する。
+  // パネル優先の hover 判定により、前回のパネルが次のアイコンを覆っている場合、
+  // パネルが引き継がれ、そのままアイコンへ移動してもパネルが切り替わらないため。
+  await page.mouse.move(240, 100);
+  await sleep(100);
+  const { x, y } = ICONS[key];
+  await page.mouse.move(x, y);
+  await sleep(100);
+}
+
+// ホバー中のパネルの購入ボタンをクリック (panel の buyButton: (panelX, panelY + PANEL_H/2 - 30))
+// PANEL_H = 160, BUTTON_Y_OFFSET = 30 なので panelY + 80 - 30
+export async function clickPanelBuyButton(page: Page): Promise<void> {
+  const pos = await getSceneState(page, 'ShopScene', (s) => {
+    const scene = s as { panelX: number; panelY: number };
+    return { x: scene.panelX, y: scene.panelY + 80 - 30 };
+  });
+  await slowClick(page, pos.x, pos.y);
+}
+
+// 一覧表示モードの行的購入ボタン (ROW_BUTTON_X = 395, ROW_Y により各アップグレードの y)
+export const ROW_BUTTONS = {
+  attackPower: { x: 395, y: 215 },
+  hp: { x: 395, y: 310 },
+  attackInterval: { x: 395, y: 405 },
+  speed: { x: 395, y: 500 },
+} as const;
+
+export async function clickRowBuyButton(page: Page, key: keyof typeof ROW_BUTTONS): Promise<void> {
+  const { x, y } = ROW_BUTTONS[key];
+  await slowClick(page, x, y);
+}
+
+// 表示モード切り替えボタン (240, 148)
+export async function toggleListMode(page: Page): Promise<void> {
+  await slowClick(page, 240, 148);
+  await sleep(100);
+}

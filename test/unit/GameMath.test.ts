@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BASE_COOLDOWN,
+  BASE_SPEED,
+  getAttackInterval,
+  getAttackPower,
+  getHpGain,
+  getPlayerColor,
+  getPlayerSpeed,
+  isColliding,
+  rollItemKind,
+} from '../../src/utils/GameMath';
+
+describe('GameMath', () => {
+  describe('基本速度', () => {
+    it('BASE_SPEED はレベル PLAYER.baseSpeedLevel (4) の基本速度', () => {
+      // PLAYER.speed (240) はレベル4 の値: BASE_SPEED * (1 + log(4)) = 240
+      expect(BASE_SPEED * (1 + Math.log(4))).toBeCloseTo(240, 10);
+    });
+
+    it('getPlayerSpeed(1) は BASE_SPEED (log(1) = 0)', () => {
+      expect(getPlayerSpeed(1)).toBeCloseTo(BASE_SPEED, 10);
+    });
+
+    it('getPlayerSpeed(4) は PLAYER.speed (240)', () => {
+      expect(getPlayerSpeed(4)).toBeCloseTo(240, 10);
+    });
+
+    it('レベルが上がるほど速度が増加する', () => {
+      expect(getPlayerSpeed(2)).toBeGreaterThan(getPlayerSpeed(1));
+      expect(getPlayerSpeed(11)).toBeGreaterThan(getPlayerSpeed(10));
+    });
+
+    it('速度レベル 11 で 600ms 間の移動距離は ~205px (report013)', () => {
+      const speed = getPlayerSpeed(11);
+      expect(speed * (600 / 1000)).toBeCloseTo(205, 1);
+    });
+  });
+
+  describe('攻撃力', () => {
+    it('購入回数 0 のとき攻撃力レベルそのまま', () => {
+      expect(getAttackPower(0, 1)).toBe(1);
+      expect(getAttackPower(0, 5)).toBe(5);
+    });
+
+    it('購入回数 2 / 攻撃力レベル 1 のとき floor(2*0.9 + 1*1.2) = 3 (report012)', () => {
+      expect(getAttackPower(2, 1)).toBe(3);
+    });
+
+    it('攻撃力レベルの増加が反映される', () => {
+      expect(getAttackPower(1, 2)).toBe(getAttackPower(1, 1) + 1);
+    });
+
+    it('購入回数が大きいほど攻撃力の計算値が大きくする', () => {
+      expect(getAttackPower(10, 1)).toBeGreaterThan(getAttackPower(1, 1));
+    });
+  });
+
+  describe('攻撃間隔', () => {
+    it('BASE_COOLDOWN はレベル1 の値 (150 * 5 = 750)', () => {
+      expect(BASE_COOLDOWN).toBe(750);
+    });
+
+    it('レベル1 の攻撃間隔は 750ms', () => {
+      expect(getAttackInterval(1)).toBe(750);
+    });
+
+    it('レベル5 の攻撃間隔は BULLET.cooldown (150ms)', () => {
+      expect(getAttackInterval(5)).toBe(150);
+    });
+
+    it('レベルが上がると攻撃間隔が短縮する', () => {
+      expect(getAttackInterval(10)).toBeLessThan(getAttackInterval(5));
+    });
+  });
+
+  describe('HP上昇量', () => {
+    it('購入回数 0 のとき 1', () => {
+      expect(getHpGain(0)).toBe(1);
+    });
+
+    it('購入回数分だけ増加する (1 + 購入回数)', () => {
+      expect(getHpGain(1)).toBe(2);
+      expect(getHpGain(3)).toBe(4);
+    });
+  });
+
+  describe('自機の色', () => {
+    it('攻撃力 0 で青 (0x33aaff)', () => {
+      expect(getPlayerColor(0)).toBe(0x33aaff);
+    });
+
+    it('攻撃力 16 以上で赤 (0xff4488) に飽和', () => {
+      expect(getPlayerColor(16)).toBe(0xff4488);
+      expect(getPlayerColor(100)).toBe(0xff4488);
+    });
+
+    it('攻撃力 3 で 0x5997e9 (report013)', () => {
+      expect(getPlayerColor(3)).toBe(0x5997e9);
+    });
+
+    it('攻撃力 4 で 0x6691e1 (report013)', () => {
+      expect(getPlayerColor(4)).toBe(0x6691e1);
+    });
+
+    it('攻撃力が増すと色は変化する', () => {
+      const c1 = getPlayerColor(1);
+      const c2 = getPlayerColor(8);
+      const c3 = getPlayerColor(16);
+      expect(c1).not.toBe(c2);
+      expect(c2).not.toBe(c3);
+    });
+  });
+
+  describe('衝突判定', () => {
+    it('距離が半径の和より小さいときは命中', () => {
+      expect(isColliding(0, 0, 10, 15, 0, 10)).toBe(true); // 距離 15 < 20
+    });
+
+    it('距離が半径の和に等しいときは命中しない', () => {
+      expect(isColliding(0, 0, 10, 20, 0, 10)).toBe(false); // 距離 20 = 20
+    });
+
+    it('距離が半径の和より大きいときは命中しない', () => {
+      expect(isColliding(0, 0, 10, 25, 0, 10)).toBe(false); // 距離 25 > 20
+    });
+
+    it('y 方向の衝突も判定する', () => {
+      expect(isColliding(0, 0, 4, 0, 7, 4)).toBe(true); // 距離 7 < 8
+    });
+  });
+
+  describe('アイテムドロップ種別 (rollItemKind)', () => {
+    it('加重が ITEM.weights に従う (hp: 1-40)', () => {
+      expect(rollItemKind(1)).toBe('hp');
+      expect(rollItemKind(40)).toBe('hp');
+    });
+
+    it('attack: 41-60', () => {
+      expect(rollItemKind(41)).toBe('attack');
+      expect(rollItemKind(60)).toBe('attack');
+    });
+
+    it('size: 61-65', () => {
+      expect(rollItemKind(61)).toBe('size');
+      expect(rollItemKind(65)).toBe('size');
+    });
+
+    it('attackInterval: 66-70', () => {
+      expect(rollItemKind(66)).toBe('attackInterval');
+      expect(rollItemKind(70)).toBe('attackInterval');
+    });
+
+    it('speed: 71-100', () => {
+      expect(rollItemKind(71)).toBe('speed');
+      expect(rollItemKind(100)).toBe('speed');
+    });
+  });
+});

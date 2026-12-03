@@ -19,17 +19,21 @@ import {
 } from '../config';
 import { CoinStore } from '../utils/CoinStore';
 import { UpgradeStore, UpgradeState } from '../utils/UpgradeStore';
+import {
+  getAttackInterval,
+  getAttackPower,
+  getHpGain,
+  getPlayerColor,
+  getPlayerSpeed,
+  isColliding,
+  rollItemKind,
+} from '../utils/GameMath';
 import { Bullet } from '../entities/Bullet';
 import { Enemy, ENEMY_BASE_RADIUS } from '../entities/Enemy';
 import { Leader } from '../entities/Leader';
 import { Boss } from '../entities/Boss';
 import { Laser } from '../entities/Laser';
 import { Item, ItemKind } from '../entities/Item';
-
-// レベル1の基本攻撃間隔 (ms)。BULLET.cooldown はレベル BULLET.baseCooldownLevel の値
-const BASE_COOLDOWN = BULLET.cooldown * BULLET.baseCooldownLevel;
-// レベル1の基本移動速度 (px / sec)。PLAYER.speed はレベル PLAYER.baseSpeedLevel の値
-const BASE_SPEED = PLAYER.speed / (1 + Math.log(PLAYER.baseSpeedLevel));
 
 export class MainScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Graphics;
@@ -253,12 +257,7 @@ export class MainScene extends Phaser.Scene {
 
   // 攻撃力による自機の色 (攻撃力が高いほど青から赤へ変化)
   private getPlayerColor(): number {
-    const atk = this.getAttackPower();
-    const t = Math.min(1, atk / 16);
-    const r = Math.round(0x33 + (0xff - 0x33) * t);
-    const g = Math.round(0xaa + (0x44 - 0xaa) * t);
-    const b = Math.round(0xff + (0x88 - 0xff) * t);
-    return (r << 16) | (g << 8) | b;
+    return getPlayerColor(this.getAttackPower());
   }
 
   private drawStars(graphics: Phaser.GameObjects.Graphics): void {
@@ -476,17 +475,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   private rollItemKind(): ItemKind {
-    const roll = Phaser.Math.Between(1, 100);
-    if (roll <= ITEM.weights.hp) return 'hp';
-    if (roll <= ITEM.weights.hp + ITEM.weights.attack) return 'attack';
-    if (roll <= ITEM.weights.hp + ITEM.weights.attack + ITEM.weights.size) return 'size';
-    if (
-      roll <=
-        ITEM.weights.hp + ITEM.weights.attack + ITEM.weights.size + ITEM.weights.attackInterval
-    ) {
-      return 'attackInterval';
-    }
-    return 'speed';
+    return rollItemKind(Phaser.Math.Between(1, 100));
   }
 
   private updateItems(delta: number): void {
@@ -500,7 +489,7 @@ export class MainScene extends Phaser.Scene {
         this.items.remove(item, true, true);
         continue;
       }
-      if (this.isColliding(item.x, item.y, ITEM.size / 2, this.player.x, this.player.y, PLAYER.radius)) {
+      if (isColliding(item.x, item.y, ITEM.size / 2, this.player.x, this.player.y, PLAYER.radius)) {
         this.items.remove(item, true, true);
         this.score += SCORE_PER_ITEM;
         this.scoreText.setText(`Score: ${this.score}`);
@@ -521,7 +510,7 @@ export class MainScene extends Phaser.Scene {
       for (let e = 0; e < enemies.length; e++) {
         const enemy = enemies[e] as Enemy;
         if (!enemy.active) continue;
-          if (this.isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
+          if (isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
             this.bullets.remove(bullet, true, true);
             enemy.hp -= this.getAttackPower();
           if (enemy.hp <= 0) {
@@ -536,7 +525,7 @@ export class MainScene extends Phaser.Scene {
     for (let e = 0; e < enemies.length; e++) {
       const enemy = enemies[e] as Enemy;
       if (!enemy.active) continue;
-      if (this.isColliding(enemy.x, enemy.y, enemy.radius, this.player.x, this.player.y, PLAYER.radius)) {
+      if (isColliding(enemy.x, enemy.y, enemy.radius, this.player.x, this.player.y, PLAYER.radius)) {
         this.playerHp -= enemy.maxHp;
         this.showFlash();
         this.updateHpText();
@@ -555,7 +544,7 @@ export class MainScene extends Phaser.Scene {
     for (let i = 0; i < lasers.length; i++) {
       const laser = lasers[i] as Laser;
       if (!laser.active) continue;
-      if (this.isColliding(laser.x, laser.y, laser.radius, this.player.x, this.player.y, PLAYER.radius)) {
+      if (isColliding(laser.x, laser.y, laser.radius, this.player.x, this.player.y, PLAYER.radius)) {
         this.lasers.remove(laser, true, true);
         this.playerHp -= laser.damage;
         this.showFlash();
@@ -648,23 +637,23 @@ export class MainScene extends Phaser.Scene {
 
   // HP上昇アイテム取得時のHP上昇量 (1 + 購入回数)
   private getHpGain(): number {
-    return 1 + this.upgrades.hp;
+    return getHpGain(this.upgrades.hp);
   }
 
   // 攻撃力の計算値: floor(購入回数 * 0.9 + 攻撃力レベル * (1 + 0.1 * 購入回数))
   private getAttackPower(): number {
     const p = this.upgrades.attackPower;
-    return Math.floor(p * 0.9 + this.playerAttack * (1 + 0.1 * p));
+    return getAttackPower(p, this.playerAttack);
   }
 
   // レベル N の攻撃間隔 (ms): レベル1の値を 1/N 倍
   private getAttackInterval(): number {
-    return BASE_COOLDOWN / this.playerAttackIntervalLevel;
+    return getAttackInterval(this.playerAttackIntervalLevel);
   }
 
   // レベル N の移動速度 (px / sec): 基本速度の (1 + log(N)) 倍
   private getPlayerSpeed(): number {
-    return BASE_SPEED * (1 + Math.log(this.playerSpeedLevel));
+    return getPlayerSpeed(this.playerSpeedLevel);
   }
 
   private updateHpText(): void {
@@ -831,20 +820,6 @@ export class MainScene extends Phaser.Scene {
     if (this.flash && this.flash.active) {
       this.flash.destroy();
     }
-  }
-
-  private isColliding(
-    x1: number,
-    y1: number,
-    r1: number,
-    x2: number,
-    y2: number,
-    r2: number,
-  ): boolean {
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const sum = r1 + r2;
-    return dx * dx + dy * dy < sum * sum;
   }
 
   private isPointInRect(x: number, y: number, cx: number, cy: number, w: number, h: number): boolean {

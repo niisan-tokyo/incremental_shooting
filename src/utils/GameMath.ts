@@ -1,0 +1,65 @@
+import { BULLET, PLAYER, ITEM } from '../config';
+import type { ItemKind } from '../entities/Item';
+
+// レベル1の基本攻撃間隔 (ms)。BULLET.cooldown はレベル BULLET.baseCooldownLevel の値
+export const BASE_COOLDOWN = BULLET.cooldown * BULLET.baseCooldownLevel;
+// レベル1の基本移動速度 (px / sec)。PLAYER.speed はレベル PLAYER.baseSpeedLevel の値
+export const BASE_SPEED = PLAYER.speed / (1 + Math.log(PLAYER.baseSpeedLevel));
+
+// レベル N の移動速度 (px / sec): 基本速度の (1 + log(N)) 倍
+export function getPlayerSpeed(level: number): number {
+  return BASE_SPEED * (1 + Math.log(level));
+}
+
+// 攻撃力の計算値: floor(購入回数 * 0.9 + 攻撃力レベル * (1 + 0.1 * 購入回数))
+export function getAttackPower(purchases: number, attackLevel: number): number {
+  return Math.floor(purchases * 0.9 + attackLevel * (1 + 0.1 * purchases));
+}
+
+// レベル N の攻撃間隔 (ms): レベル1の値を 1/N 倍
+export function getAttackInterval(level: number): number {
+  return BASE_COOLDOWN / level;
+}
+
+// HP上昇アイテム取得時のHP上昇量 (1 + 購入回数)
+export function getHpGain(hpPurchases: number): number {
+  return 1 + hpPurchases;
+}
+
+// 攻撃力による自機の色 (攻撃力が高いほど青から赤へ変化)
+export function getPlayerColor(attackPower: number): number {
+  const t = Math.min(1, attackPower / 16);
+  const r = Math.round(0x33 + (0xff - 0x33) * t);
+  const g = Math.round(0xaa + (0x44 - 0xaa) * t);
+  const b = Math.round(0xff + (0x88 - 0xff) * t);
+  return (r << 16) | (g << 8) | b;
+}
+
+// 円-円の衝突判定
+export function isColliding(
+  x1: number,
+  y1: number,
+  r1: number,
+  x2: number,
+  y2: number,
+  r2: number,
+): boolean {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const sum = r1 + r2;
+  return dx * dx + dy * dy < sum * sum;
+}
+
+// アイテムのドロップ種別 (加重ランダム)。roll は 1..100
+export function rollItemKind(roll: number): ItemKind {
+  if (roll <= ITEM.weights.hp) return 'hp';
+  if (roll <= ITEM.weights.hp + ITEM.weights.attack) return 'attack';
+  if (roll <= ITEM.weights.hp + ITEM.weights.attack + ITEM.weights.size) return 'size';
+  if (
+    roll <=
+      ITEM.weights.hp + ITEM.weights.attack + ITEM.weights.size + ITEM.weights.attackInterval
+  ) {
+    return 'attackInterval';
+  }
+  return 'speed';
+}

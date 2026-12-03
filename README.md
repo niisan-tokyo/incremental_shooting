@@ -15,3 +15,15 @@ https://zenn.dev/niisan/scraps/923c883d1a364c
 ```
 npm run dev
 ```
+
+# テスト
+
+ユニットテスト (src の純ロジック / ストア)
+```
+npm run test
+```
+
+E2E テスト (dist を build してから headless Chromium で実行。report013 等の検証項目を恒久化したもの)
+```
+npm run test:e2e
+```
