@@ -22,6 +22,7 @@ export const BULLET = {
   speed: 420, // px / sec
   radius: 4,
   color: 0xfff176,
+  penetrateColor: 0x44ffff, // 貫通弾の色
   cooldown: 150, // ms (攻撃間隔レベル5の攻撃間隔)
   baseCooldownLevel: 5, // 上記 cooldown が対応するレベル (攻撃間隔 = 基本攻撃間隔 / レベル)
   baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
@@ -116,6 +117,11 @@ export const UPGRADE = {
     maxPurchases: 10, // 購入回数上限
     // 移動速度レベルの初期値 = 1 + 購入回数 (最大値も +購入回数)
     coinCost: (purchases: number) => 10 * 4 ** purchases, // 購入に必要なコイン数
+  },
+  penetrate: {
+    maxPurchases: 1, // 購入回数上限 (1 回: 購入後は攻撃が貫通弾になる)
+    // 購入には攻撃力 3 回の購入が前提 (ShopScene でチェック)
+    coinCost: (_purchases: number) => 100, // 購入に必要なコイン数 (固定)
   },
 };
 

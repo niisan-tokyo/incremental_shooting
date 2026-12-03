@@ -1,12 +1,13 @@
 import { UPGRADE } from '../config';
 
-export type UpgradeKey = 'attackPower' | 'hp' | 'attackInterval' | 'speed';
+export type UpgradeKey = 'attackPower' | 'hp' | 'attackInterval' | 'speed' | 'penetrate';
 
 export interface UpgradeState {
   attackPower: number;
   hp: number;
   attackInterval: number;
   speed: number;
+  penetrate: number;
 }
 
 // localStorage への各永続アップグレードの購入回数読み書き (保存不能な環境でも動作しないよう try/catch で回避)
@@ -17,6 +18,7 @@ export class UpgradeStore {
       hp: 0,
       attackInterval: 0,
       speed: 0,
+      penetrate: 0,
     };
     try {
       const raw = localStorage.getItem(UPGRADE.localStorageKey);

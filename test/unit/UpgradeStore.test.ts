@@ -17,26 +17,29 @@ describe('UpgradeStore', () => {
       hp: 0,
       attackInterval: 0,
       speed: 0,
+      penetrate: 0,
     });
   });
 
   it('保存済みの値が読み込まれる', () => {
-    UpgradeStore.save({ attackPower: 2, hp: 1, attackInterval: 3, speed: 4 });
+    UpgradeStore.save({ attackPower: 2, hp: 1, attackInterval: 3, speed: 4, penetrate: 1 });
     expect(UpgradeStore.load()).toEqual({
       attackPower: 2,
       hp: 1,
       attackInterval: 3,
       speed: 4,
+      penetrate: 1,
     });
   });
 
   it('上限を超える保存値は上限まで落とされる (report012)', () => {
-    localStorage.setItem(UPGRADE.localStorageKey, JSON.stringify({ attackInterval: 7, speed: 15 }));
+    localStorage.setItem(UPGRADE.localStorageKey, JSON.stringify({ attackInterval: 7, speed: 15, penetrate: 2 }));
     expect(UpgradeStore.load()).toEqual({
       attackPower: 0,
       hp: 0,
       attackInterval: 5, // maxPurchases: 5 で clamp
       speed: 10, // maxPurchases: 10 で clamp
+      penetrate: 1, // maxPurchases: 1 で clamp
     });
   });
 
@@ -47,6 +50,7 @@ describe('UpgradeStore', () => {
       hp: 100,
       attackInterval: 0,
       speed: 0,
+      penetrate: 0,
     });
   });
 
@@ -57,19 +61,21 @@ describe('UpgradeStore', () => {
       hp: 0,
       attackInterval: 0,
       speed: 0,
+      penetrate: 0,
     });
   });
 
   it('数値以外・負数・小数値は無視される', () => {
     localStorage.setItem(
       UPGRADE.localStorageKey,
-      JSON.stringify({ attackPower: 'abc', hp: -1, attackInterval: 1.5, speed: 0 }),
+      JSON.stringify({ attackPower: 'abc', hp: -1, attackInterval: 1.5, speed: 0, penetrate: 0.5 }),
     );
     expect(UpgradeStore.load()).toEqual({
       attackPower: 0,
       hp: 0,
       attackInterval: 0,
       speed: 0,
+      penetrate: 0,
     });
   });
 
@@ -80,7 +86,8 @@ describe('UpgradeStore', () => {
       hp: 0,
       attackInterval: 0,
       speed: 0,
+      penetrate: 0,
     });
-    expect(() => UpgradeStore.save({ attackPower: 1, hp: 0, attackInterval: 0, speed: 0 })).not.toThrow();
+    expect(() => UpgradeStore.save({ attackPower: 1, hp: 0, attackInterval: 0, speed: 0, penetrate: 0 })).not.toThrow();
   });
 });

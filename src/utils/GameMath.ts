@@ -26,6 +26,11 @@ export function getHpGain(hpPurchases: number): number {
   return 1 + hpPurchases;
 }
 
+// 貫通弾が敵に命中した際の新的攻撃力: (攻撃力 - 敵HP) / 2 (最低 1)
+export function getPenetrateAttack(attack: number, hp: number): number {
+  return Math.max(1, Math.floor((attack - hp) / 2));
+}
+
 // 攻撃力による自機の色 (攻撃力が高いほど青から赤へ変化)
 export function getPlayerColor(attackPower: number): number {
   const t = Math.min(1, attackPower / 16);

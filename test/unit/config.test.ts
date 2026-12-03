@@ -36,11 +36,16 @@ describe('UPGRADE コスト', () => {
     expect(UPGRADE.speed.coinCost(10)).toBe(10 * 4 ** 10);
   });
 
+  it('penetrate: 固定 100 (report016)', () => {
+    expect(UPGRADE.penetrate.coinCost(0)).toBe(100);
+  });
+
   it('購入回数上限', () => {
     expect(UPGRADE.attackPower.maxPurchases).toBe(Infinity);
     expect(UPGRADE.hp.maxPurchases).toBe(Infinity);
     expect(UPGRADE.attackInterval.maxPurchases).toBe(5);
     expect(UPGRADE.speed.maxPurchases).toBe(10);
+    expect(UPGRADE.penetrate.maxPurchases).toBe(1);
   });
 });
 

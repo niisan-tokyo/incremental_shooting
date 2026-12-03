@@ -25,6 +25,7 @@ import {
   getHpGain,
   getPlayerColor,
   getPlayerSpeed,
+  getPenetrateAttack,
   isColliding,
   rollItemKind,
 } from '../utils/GameMath';
@@ -343,6 +344,7 @@ export class MainScene extends Phaser.Scene {
     this.lastShotTime = now;
 
     const angle = this.player.rotation;
+    const penetrate = this.upgrades.penetrate > 0;
     const bullet = new Bullet(
       this,
       this.player.x + Math.cos(angle) * 20,
@@ -350,6 +352,8 @@ export class MainScene extends Phaser.Scene {
       Math.cos(angle) * BULLET.speed,
       Math.sin(angle) * BULLET.speed,
       this.playerBulletSize,
+      this.getAttackPower(),
+      penetrate,
     );
     this.bullets.add(bullet, true);
   }
@@ -516,9 +520,15 @@ export class MainScene extends Phaser.Scene {
       for (let e = 0; e < enemies.length; e++) {
         const enemy = enemies[e] as Enemy;
         if (!enemy.active) continue;
-          if (isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
+        if (isColliding(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
+          const enemyHp = enemy.hp;
+          enemy.hp -= bullet.attack;
+          if (bullet.penetrate && bullet.attack > enemyHp) {
+            // 貫通弾: 攻撃力が敵の HP を上回る場合は攻撃力を (攻撃力 - HP) / 2 にして直進を継続
+            bullet.attack = getPenetrateAttack(bullet.attack, enemyHp);
+          } else {
             this.bullets.remove(bullet, true, true);
-            enemy.hp -= this.getAttackPower();
+          }
           if (enemy.hp <= 0) {
             this.enemies.remove(enemy, true, true);
             this.onEnemyDefeated(enemy);
@@ -667,8 +677,9 @@ export class MainScene extends Phaser.Scene {
   }
 
   private updateAttackText(): void {
+    const penetrate = this.upgrades.penetrate > 0 ? ' | PEN' : '';
     this.attackText.setText(
-      `ATK: ${this.getAttackPower()} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel}`,
+      `ATK: ${this.getAttackPower()} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel}${penetrate}`,
     );
   }
 

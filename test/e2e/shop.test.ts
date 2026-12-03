@@ -1,14 +1,18 @@
 import { describe, it, expect } from './framework';
 import { COIN, UPGRADE } from '../../src/config';
 import {
+  ICONS,
   clickPanelBuyButton,
   clickRowBuyButton,
   clearStorage,
+  getIconColor,
   getSceneState,
   getSceneText,
   hoverIcon,
   openShop,
   setStorage,
+  slowClick,
+  sleep,
   toggleListMode,
   waitForGameReady,
 } from './helpers';
@@ -23,35 +27,46 @@ describe('ShopScene', () => {
     expect(active).toBe(true);
   });
 
-  it('4 アイコンがひし形の頂点 (中心 (240,320)、外接円半径 95) に配置される', async ({ page }) => {
+  it('5 アイコンが配置される (従来の4つはひし形の頂点を維持、貫通弾は攻撃力の右側・攻撃間隔の上側)', async ({
+    page,
+  }) => {
     await clearStorage(page);
     await openShop(page);
     const icons = await getSceneState(page, 'ShopScene', (s) =>
       (s as { icons: Record<string, { x: number; y: number }> }).icons,
     );
+    // 従来のアップグレードの位置は以前のまま (ひし形の頂点)
     expect(icons.attackPower).toEqual({ x: 240, y: 225 });
     expect(icons.hp).toEqual({ x: 145, y: 320 });
     expect(icons.attackInterval).toEqual({ x: 335, y: 320 });
     expect(icons.speed).toEqual({ x: 240, y: 415 });
-    for (const pos of Object.values(icons)) {
-      expect(Math.hypot(pos.x - 240, pos.y - 320)).toBeCloseTo(95, 10);
-    }
+    // 貫通弾は攻撃力の右側 (同じ y で x が大きい) と攻撃間隔の上側 (同じ x で y が小さい)
+    expect(icons.penetrate).toEqual({ x: 335, y: 225 });
+    expect(icons.penetrate.x).toBe(icons.attackInterval.x);
+    expect(icons.penetrate.y).toBe(icons.attackPower.y);
+    expect(icons.penetrate.x).toBeGreaterThan(icons.attackPower.x);
+    expect(icons.penetrate.y).toBeLessThan(icons.attackInterval.y);
   });
 
-  it('初期バッジはすべて 0、コスト表示は コイン: 10 (攻撃/HP/速度) / コイン: 50 (間隔)', async ({ page }) => {
+  it('初期バッジはすべて 0、コスト表示は コイン: 10 (攻撃/HP/速度) / コイン: 50 (間隔) / コイン: 100 (貫通)', async ({ page }) => {
     await clearStorage(page);
     await openShop(page);
-    for (const key of ['attackPower', 'hp', 'attackInterval', 'speed'] as const) {
+    for (const key of ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate'] as const) {
       expect(await getSceneText(page, 'ShopScene', `badgeText.${key}`)).toBe('0');
     }
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackPower')).toBe('コイン: 10');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.hp')).toBe('コイン: 10');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackInterval')).toBe('コイン: 50');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.speed')).toBe('コイン: 10');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.penetrate')).toBe('コイン: 100');
   });
 
   it('パネルはホバー中のアイコンの直下に配置される (x は画面内に clamped)', async ({ page }) => {
     await clearStorage(page);
+    // 貫通弾のホバーを検証するため攻撃力 3 回 (_unlock に必要) を事前設定
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 3, hp: 0, attackInterval: 0, speed: 0 }),
+    });
     await openShop(page);
     const panelPos = () =>
       getSceneState(page, 'ShopScene', (s) => {
@@ -64,6 +79,8 @@ describe('ShopScene', () => {
     expect(await panelPos()).toEqual({ x: 240, y: 535 });
     await hoverIcon(page, 'hp');
     expect(await panelPos()).toEqual({ x: 150, y: 440 });
+    await hoverIcon(page, 'penetrate');
+    expect(await panelPos()).toEqual({ x: 330, y: 345 });
   });
 
   it('速度 hover パネルの説明・コスト表示・購入ボタンはアクティブ', async ({ page }) => {
@@ -178,5 +195,111 @@ describe('ShopScene', () => {
     await page.reload();
     await waitForGameReady(page);
     expect(await page.evaluate((key: string) => localStorage.getItem(key), COIN.localStorageKey)).toBe('123');
+  });
+
+  it('攻撃力 3 回未満のときは貫通弾はグレーで選択不可', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [COIN.localStorageKey]: '100' });
+    await openShop(page);
+    // アイコンがグレー (0x555555) に表示される
+    expect(await getIconColor(page, 'penetrate')).toBe(0x555555);
+    // ホバーしてもパネルが表示されない (選択不可)
+    await hoverIcon(page, 'penetrate');
+    expect(
+      await getSceneState(page, 'ShopScene', (s) => (s as { panelBg: { visible: boolean } }).panelBg.visible),
+    ).toBe(false);
+    // 一覧モードでも購入不可で、クリックしても何も起きない (100 コインがあれば買えたはず)
+    await toggleListMode(page);
+    expect(await getSceneText(page, 'ShopScene', 'rows.penetrate.buyButtonText')).toBe('購入不可');
+    await clickRowBuyButton(page, 'penetrate');
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 100');
+  });
+
+  it('攻撃力 3 回購入後に貫通弾が選択可能になり、100 コインで購入できる', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [COIN.localStorageKey]: '1000' });
+    await openShop(page);
+    // 攻撃力 3 回購入 (10 + 20 + 40 = 70)
+    for (let i = 0; i < 3; i++) {
+      await hoverIcon(page, 'attackPower');
+      await clickPanelBuyButton(page);
+    }
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 930');
+    // 貫通弾のアイコンが色付き (0x44ffff) に変わって選択可能になる
+    expect(await getIconColor(page, 'penetrate')).toBe(0x44ffff);
+    await hoverIcon(page, 'penetrate');
+    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: 100');
+    expect(await getSceneText(page, 'ShopScene', 'buyButtonText')).toBe('購入');
+    await clickPanelBuyButton(page);
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 830');
+    expect(await getSceneText(page, 'ShopScene', 'badgeText.penetrate')).toBe('1');
+    const saved = await page.evaluate(
+      (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
+      UPGRADE.localStorageKey,
+    );
+    expect(saved.penetrate).toBe(1);
+  });
+
+  it('貫通弾は 1 回だけ購入可能 (MAX 表示・再購入不可)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [COIN.localStorageKey]: '1000',
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 3, hp: 0, attackInterval: 0, speed: 0, penetrate: 0 }),
+    });
+    await openShop(page);
+    await hoverIcon(page, 'penetrate');
+    await clickPanelBuyButton(page);
+    expect(await getSceneText(page, 'ShopScene', 'badgeText.penetrate')).toBe('1');
+    expect(await getSceneText(page, 'ShopScene', 'panelCountText')).toBe('購入回数: 1/1 (MAX)');
+    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: MAX');
+    expect(await getSceneText(page, 'ShopScene', 'buyButtonText')).toBe('購入不可');
+    const coinsBefore = await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins);
+    await clickPanelBuyButton(page);
+    expect(await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins)).toBe(coinsBefore);
+  });
+
+  it('アップグレードアイコンをクリックするとポップアップが継続表示される (ホバー離れでも維持)', async ({
+    page,
+  }) => {
+    await clearStorage(page);
+    await setStorage(page, { [COIN.localStorageKey]: '100' });
+    await openShop(page);
+    // speed アイコンに hover (パネル表示)
+    await hoverIcon(page, 'speed');
+    expect(
+      await getSceneState(page, 'ShopScene', (s) => (s as { panelBg: { visible: boolean } }).panelBg.visible),
+    ).toBe(true);
+    // speed アイコンをクリック (購入ボタンではなくアイコン本体) → パネル固定
+    await slowClick(page, ICONS.speed.x, ICONS.speed.y);
+    // ホバーを離れる (中立的な位置)
+    await page.mouse.move(240, 100);
+    await sleep(100);
+    // パネルは継続表示され、対象も維持される
+    expect(
+      await getSceneState(page, 'ShopScene', (s) => (s as { panelBg: { visible: boolean } }).panelBg.visible),
+    ).toBe(true);
+    expect(
+      await getSceneState(page, 'ShopScene', (s) => (s as { currentPanel: string | null }).currentPanel),
+    ).toBe('speed');
+  });
+
+  it('固定したポップアップはパネル外 (空白) のクリックで消える', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [COIN.localStorageKey]: '100' });
+    await openShop(page);
+    await hoverIcon(page, 'speed');
+    await slowClick(page, ICONS.speed.x, ICONS.speed.y);
+    await page.mouse.move(240, 100);
+    await sleep(100);
+    // パネルが表示されている状態
+    expect(
+      await getSceneState(page, 'ShopScene', (s) => (s as { panelBg: { visible: boolean } }).panelBg.visible),
+    ).toBe(true);
+    // パネル外 (空白) をクリック → 固定解除・パネル非表示
+    await slowClick(page, 240, 100);
+    await sleep(100);
+    expect(
+      await getSceneState(page, 'ShopScene', (s) => (s as { panelBg: { visible: boolean } }).panelBg.visible),
+    ).toBe(false);
   });
 });

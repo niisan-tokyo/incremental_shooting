@@ -7,6 +7,7 @@ import {
   getHpGain,
   getPlayerColor,
   getPlayerSpeed,
+  getPenetrateAttack,
   isColliding,
   rollItemKind,
 } from '../../src/utils/GameMath';
@@ -53,6 +54,24 @@ describe('GameMath', () => {
 
     it('購入回数が大きいほど攻撃力の計算値が大きくする', () => {
       expect(getAttackPower(10, 1)).toBeGreaterThan(getAttackPower(1, 1));
+    });
+  });
+
+  describe('貫通弾の攻撃力 (getPenetrateAttack)', () => {
+    it('攻撃力 4 / 敵HP 1 のとき floor((4-1)/2) = 1 (report016)', () => {
+      expect(getPenetrateAttack(4, 1)).toBe(1);
+    });
+
+    it('攻撃力 5 / 敵HP 2 のとき floor((5-2)/2) = 1', () => {
+      expect(getPenetrateAttack(5, 2)).toBe(1);
+    });
+
+    it('攻撃力 10 / 敵HP 2 のとき (10-2)/2 = 4', () => {
+      expect(getPenetrateAttack(10, 2)).toBe(4);
+    });
+
+    it('最小値は 1 (攻撃力 2 / 敵HP 1 → floor(0.5) = 0 → 1)', () => {
+      expect(getPenetrateAttack(2, 1)).toBe(1);
     });
   });
 

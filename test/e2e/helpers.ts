@@ -93,6 +93,29 @@ export async function getSceneText(page: Page, sceneName: string, path: string):
   );
 }
 
+// アップグレードアイコンの塗り込み色を取得 (Phaser Graphics の commandBuffer から最後の fillStyle を読む)
+export async function getIconColor(page: Page, key: string): Promise<number> {
+  return page.evaluate(
+    (name: string, key: string) => {
+      const scene = window.__game.scene.getScene(name);
+      if (scene === null) {
+        throw new Error(`scene ${name} not found`);
+      }
+      const g = (scene as unknown as { iconGraphics: Record<string, { commandBuffer: number[] }> }).iconGraphics[key];
+      // FILL_STYLE コマンド (コード 7) を探し、その次の要素が色
+      const buf = g.commandBuffer;
+      for (let i = 0; i < buf.length; i++) {
+        if (buf[i] === 7 && buf[i + 1] > 0x100000) {
+          return buf[i + 1];
+        }
+      }
+      throw new Error(`no fill style in icon ${key}`);
+    },
+    'ShopScene',
+    key,
+  );
+}
+
 // タイトル画面からショップへ
 export async function openShop(page: Page): Promise<void> {
   await slowClick(page, SHOP_BTN.x, SHOP_BTN.y);
@@ -120,12 +143,14 @@ export async function startGameWithStage(page: Page, stageId: StageId): Promise<
 }
 
 // ショップ画面のアイコンに hover する (パネル表示)
-// アイコン位置 (ひし形の頂点, 中心 (240,320), 半径 95)
+// アイコン位置: 従来の4つはひし形の頂点 (攻撃力・HP・攻撃間隔・速度)、
+// 貫通弾は攻撃力の右側・攻撃間隔の上側 (外向き三角形の第3頂点)
 export const ICONS = {
   attackPower: { x: 240, y: 225 },
   hp: { x: 145, y: 320 },
   attackInterval: { x: 335, y: 320 },
   speed: { x: 240, y: 415 },
+  penetrate: { x: 335, y: 225 },
 } as const;
 
 export async function hoverIcon(page: Page, key: keyof typeof ICONS): Promise<void> {
@@ -155,6 +180,7 @@ export const ROW_BUTTONS = {
   hp: { x: 395, y: 310 },
   attackInterval: { x: 395, y: 405 },
   speed: { x: 395, y: 500 },
+  penetrate: { x: 395, y: 590 },
 } as const;
 
 export async function clickRowBuyButton(page: Page, key: keyof typeof ROW_BUTTONS): Promise<void> {
