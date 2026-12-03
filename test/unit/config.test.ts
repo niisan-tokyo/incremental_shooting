@@ -99,9 +99,10 @@ describe('STAGES', () => {
     expect(s2.spawnStepSeconds).toBeLessThan(s1.spawnStepSeconds);
     expect(s2.spawnRateStep).toBeGreaterThan(s1.spawnRateStep);
     expect(s2.spawnCount).toBeGreaterThan(s1.spawnCount);
-    // リーダー / ボス出現の敵撃破数 (小さいほど出現頻度が高い = 難しい)
+    // リーダー出現の敵撃破数 (小さいほど出現頻度が高い = 難しい)
     expect(s2.killToLeader).toBeLessThan(s1.killToLeader);
-    expect(s2.killToBoss).toBeLessThan(s1.killToBoss);
+    // ボス出現の敵撃破数 (stage2 はボスの出現までの距離を上げ、代わりにボスを強化)
+    expect(s2.killToBoss).toBeGreaterThan(s1.killToBoss);
     // ボスの体力倍率・攻撃頻度
     expect(s2.bossHpMultiplier).toBeGreaterThan(s1.bossHpMultiplier);
     expect(s2.bossLaserBaseInterval).toBeLessThan(s1.bossLaserBaseInterval);
