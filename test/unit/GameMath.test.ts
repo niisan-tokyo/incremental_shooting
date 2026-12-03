@@ -84,12 +84,18 @@ describe('GameMath', () => {
       expect(getAttackInterval(1)).toBe(750);
     });
 
-    it('レベル5 の攻撃間隔は BULLET.cooldown (150ms)', () => {
-      expect(getAttackInterval(5)).toBe(150);
+    it('レベル5 の攻撃間隔は 750 / (1 + ln5) ms', () => {
+      expect(getAttackInterval(5)).toBeCloseTo(750 / (1 + Math.log(5)));
     });
 
     it('レベルが上がると攻撃間隔が短縮する', () => {
       expect(getAttackInterval(10)).toBeLessThan(getAttackInterval(5));
+    });
+
+    it('後半ほど成長が緩やか (レベル10→15 の相対短縮 < レベル1→5 の相対短縮)', () => {
+      const early = (getAttackInterval(1) - getAttackInterval(5)) / getAttackInterval(1);
+      const late = (getAttackInterval(10) - getAttackInterval(15)) / getAttackInterval(10);
+      expect(late).toBeLessThan(early);
     });
   });
 

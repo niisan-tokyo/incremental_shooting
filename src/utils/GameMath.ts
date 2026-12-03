@@ -16,9 +16,10 @@ export function getAttackPower(purchases: number, attackLevel: number): number {
   return Math.floor(purchases * 0.9 + attackLevel * (1 + 0.1 * purchases));
 }
 
-// レベル N の攻撃間隔 (ms): レベル1の値を 1/N 倍
+// レベル N の攻撃間隔 (ms): レベル1の値を (1 + log(N)) 倍で割る。
+// 速度と同じ対数カーブにより後半の成長を緩やかにする (連射+貫通での溶け込みを防ぐ)
 export function getAttackInterval(level: number): number {
-  return BASE_COOLDOWN / level;
+  return BASE_COOLDOWN / (1 + Math.log(level));
 }
 
 // HP上昇アイテム取得時のHP上昇量 (1 + 購入回数)
