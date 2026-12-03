@@ -9,6 +9,7 @@ import puppeteer from 'puppeteer';
 import { getSuites } from './framework';
 import './shop.test';
 import './main.test';
+import './stage.test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist');

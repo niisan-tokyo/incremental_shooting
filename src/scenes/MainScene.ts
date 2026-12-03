@@ -4,21 +4,21 @@ import {
   GAME_HEIGHT,
   PLAYER,
   BULLET,
-  ENEMY,
   LEADER,
   ITEM,
   BOSS,
-  KILL_TO_LEADER,
-  KILL_TO_BOSS,
   FINAL_BOSS_NUMBER,
-  DIFFICULTY,
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
   FLASH,
   COIN,
+  STAGES,
+  StageConfig,
+  StageId,
 } from '../config';
 import { CoinStore } from '../utils/CoinStore';
 import { UpgradeStore, UpgradeState } from '../utils/UpgradeStore';
+import { StageStore } from '../utils/StageStore';
 import {
   getAttackInterval,
   getAttackPower,
@@ -82,9 +82,10 @@ export class MainScene extends Phaser.Scene {
   private spawnTimer = 0;
   private bossLaserTimer = 0;
   private difficultyTime = 0; // 開始(再開始)からの経過時間 (ms)
-  private enemyHp = ENEMY.baseHp; // 新規生成敵のHP (命中数)
+  private stage: StageConfig = STAGES.stage1; // 現在のステージ設定
+  private enemyHp = STAGES.stage1.enemyBaseHp; // 新規生成敵のHP (命中数)
   private enemyHpLevel = 0;
-  private spawnInterval = ENEMY.spawnInterval; // 現在の生成間隔 (ms)
+  private spawnInterval = STAGES.stage1.spawnInterval; // 現在の生成間隔 (ms)
   private spawnLevel = 0;
   private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
   private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
@@ -99,6 +100,11 @@ export class MainScene extends Phaser.Scene {
 
     // シーン開始時は永続アップグレードを読み込み、ゲーム状態を初期値にリセットする
     this.upgrades = UpgradeStore.load();
+
+    // タイトル画面から渡されたステージIDに基づいてステージ設定を設定する (未指定は stage1)
+    const stageData = this.sys.getData() as { stage?: StageId } | undefined;
+    const stageId = stageData?.stage;
+    this.stage = stageId && STAGES[stageId] ? STAGES[stageId] : STAGES.stage1;
 
     this.player = this.add.graphics();
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
@@ -369,8 +375,8 @@ export class MainScene extends Phaser.Scene {
     const y = GAME_HEIGHT / 4; // 画面上部半分の中央から出現
     const hpMultiplier =
       this.bossCount === FINAL_BOSS_NUMBER
-        ? BOSS.hpMultiplier * BOSS.finalHpMultiplier
-        : BOSS.hpMultiplier;
+        ? this.stage.bossHpMultiplier * BOSS.finalHpMultiplier
+        : this.stage.bossHpMultiplier;
     const boss = new Boss(this, x, y, this.enemyHp * hpMultiplier);
     this.enemies.add(boss, true);
     this.boss = boss;
@@ -416,9 +422,9 @@ export class MainScene extends Phaser.Scene {
   }
 
   private getBossLaserInterval(): number {
-    if (!this.boss) return BOSS.laserBaseInterval;
+    if (!this.boss) return this.stage.bossLaserBaseInterval;
     const ratio = this.boss.hp / this.boss.maxHp;
-    return Math.max(BOSS.laserMinInterval, BOSS.laserBaseInterval * ratio);
+    return Math.max(this.stage.bossLaserMinInterval, this.stage.bossLaserBaseInterval * ratio);
   }
 
   private fireBossLaser(): void {
@@ -567,9 +573,9 @@ export class MainScene extends Phaser.Scene {
       this.dropItem(enemy.x, enemy.y);
     } else if (!this.boss) {
       this.killCount += 1;
-      if (this.killCount % KILL_TO_BOSS === 0) {
+      if (this.killCount % this.stage.killToBoss === 0) {
         this.spawnBoss();
-      } else if (this.killCount % KILL_TO_LEADER === 0) {
+      } else if (this.killCount % this.stage.killToLeader === 0) {
         this.spawnLeader();
       }
     }
@@ -670,7 +676,9 @@ export class MainScene extends Phaser.Scene {
     this.spawnTimer += delta;
     if (this.spawnTimer >= this.spawnInterval) {
       this.spawnTimer = 0;
-      this.spawnEnemy();
+      for (let i = 0; i < this.stage.spawnCount; i++) {
+        this.spawnEnemy();
+      }
     }
   }
 
@@ -678,16 +686,16 @@ export class MainScene extends Phaser.Scene {
     if (this.boss) return; // ボス出現中は敵の強化 (HP・生成頻度) を停止
     this.difficultyTime += delta;
 
-    const hpLevel = Math.floor(this.difficultyTime / (DIFFICULTY.hpStepSeconds * 1000));
+    const hpLevel = Math.floor(this.difficultyTime / (this.stage.enemyHpStepSeconds * 1000));
     if (hpLevel > this.enemyHpLevel) {
       this.enemyHpLevel = hpLevel;
-      this.enemyHp = ENEMY.baseHp + hpLevel;
+      this.enemyHp = this.stage.enemyBaseHp + hpLevel * this.stage.enemyHpStep;
     }
 
-    const spawnLevel = Math.floor(this.difficultyTime / (DIFFICULTY.spawnStepSeconds * 1000));
+    const spawnLevel = Math.floor(this.difficultyTime / (this.stage.spawnStepSeconds * 1000));
     if (spawnLevel > this.spawnLevel) {
       this.spawnLevel = spawnLevel;
-      this.spawnInterval = ENEMY.spawnInterval / Math.pow(1 + DIFFICULTY.spawnRateStep, spawnLevel);
+      this.spawnInterval = this.stage.spawnInterval / Math.pow(1 + this.stage.spawnRateStep, spawnLevel);
     }
   }
 
@@ -717,6 +725,8 @@ export class MainScene extends Phaser.Scene {
   private endGameClear(): void {
     this.gameOver = true;
     this.clearAllObjects();
+    // クリアしたステージを記録 (次ステージのアンロックに使う)
+    StageStore.save(this.stage.id);
     this.gameClearText.setVisible(true);
     this.gameClearScoreText.setText(`Score: ${this.score}`);
     this.gameClearScoreText.setVisible(true);
@@ -802,9 +812,9 @@ export class MainScene extends Phaser.Scene {
     this.killCount = 0;
     this.bossCount = 0;
     this.difficultyTime = 0;
-    this.enemyHp = ENEMY.baseHp;
+    this.enemyHp = this.stage.enemyBaseHp;
     this.enemyHpLevel = 0;
-    this.spawnInterval = ENEMY.spawnInterval;
+    this.spawnInterval = this.stage.spawnInterval;
     this.spawnLevel = 0;
     this.gameOver = false;
     this.gameOverText.setVisible(false);

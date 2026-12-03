@@ -89,6 +89,11 @@ export const COIN = {
   localStorageKey: 'incremental_shooting_coins', // 保有コインのlocalStorage保存キー
 };
 
+// ステージのlocalStorage保存キー (最もクリアしたステージのIDを保存)
+export const STAGE = {
+  localStorageKey: 'incremental_shooting_stages',
+};
+
 // 永続アップグレード。購入回数は localStorage に永続保存される
 export const UPGRADE = {
   localStorageKey: 'incremental_shooting_upgrades', // 各アップグレードの購入回数保存キー
@@ -119,6 +124,66 @@ export const DIFFICULTY = {
   spawnStepSeconds: 30, // M秒ごとに敵の生成頻度 (+20%) が上昇
   spawnRateStep: 0.2, // 1ステップあたりの生成頻度上昇率 (20%)
 };
+
+// ステージごとの難易度設定。stage1 は既存の定数 (ENEMY / DIFFICULTY / BOSS / KILL_TO_*) に準拠し、
+// stage2 はそれ以上難易度を上げる。
+export interface StageConfig {
+  id: StageId; // ステージID ('stage1' / 'stage2')
+  name: string; // 表示名
+  enemyBaseHp: number; // 敵の初期体力 (命中数)
+  enemyHpStep: number; // 敵の体力上昇量 (1ステップあたり)
+  enemyHpStepSeconds: number; // 敵体力上昇の周期 (秒)
+  spawnInterval: number; // 敵の出現頻度 (ms)
+  spawnStepSeconds: number; // 敵生成頻度上昇の周期 (秒)
+  spawnRateStep: number; // 1ステップあたりの生成頻度上昇率
+  spawnCount: number; // 敵出現時の同時出現数
+  killToLeader: number; // リーダー出現までの敵撃破数
+  killToBoss: number; // ボス出現までの敵撃破数
+  bossHpMultiplier: number; // ボスの体力倍率 (通常敵に対する)
+  bossLaserBaseInterval: number; // ボスの攻撃頻度 (HP最大時の発射間隔, ms)
+  bossLaserMinInterval: number; // ボスの攻撃頻度 (発射間隔の下限, ms)
+}
+
+export type StageId = 'stage1' | 'stage2';
+
+// ステージの定義 (順序が重要: stage2 は stage1 クリア後に選択可能)
+export const STAGES: Record<StageId, StageConfig> = {
+  stage1: {
+    id: 'stage1',
+    name: 'Stage 1',
+    enemyBaseHp: ENEMY.baseHp,
+    enemyHpStep: 1,
+    enemyHpStepSeconds: DIFFICULTY.hpStepSeconds,
+    spawnInterval: ENEMY.spawnInterval,
+    spawnStepSeconds: DIFFICULTY.spawnStepSeconds,
+    spawnRateStep: DIFFICULTY.spawnRateStep,
+    spawnCount: 1,
+    killToLeader: KILL_TO_LEADER,
+    killToBoss: KILL_TO_BOSS,
+    bossHpMultiplier: BOSS.hpMultiplier,
+    bossLaserBaseInterval: BOSS.laserBaseInterval,
+    bossLaserMinInterval: BOSS.laserMinInterval,
+  },
+  stage2: {
+    id: 'stage2',
+    name: 'Stage 2',
+    enemyBaseHp: 2,
+    enemyHpStep: 2,
+    enemyHpStepSeconds: 45,
+    spawnInterval: 800,
+    spawnStepSeconds: 20,
+    spawnRateStep: 0.3,
+    spawnCount: 2,
+    killToLeader: 3,
+    killToBoss: 150,
+    bossHpMultiplier: 150,
+    bossLaserBaseInterval: 1500,
+    bossLaserMinInterval: 200,
+  },
+};
+
+// ステージの表示・選択順
+export const STAGE_ORDER: StageId[] = ['stage1', 'stage2'];
 
 
 

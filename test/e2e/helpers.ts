@@ -3,10 +3,13 @@
 // 一度も true にならずボタン操作がトリガーされない。必ず slowClick (down -> 80ms -> up) を使う。
 
 import type { Page } from 'puppeteer';
+import { StageId } from '../../src/config';
 
-// タイトル画面のボタン位置 (TitleScene: START_Y = 280, SHOP_Y = 360, x = 240)
-export const START_BTN = { x: 240, y: 280 };
-export const SHOP_BTN = { x: 240, y: 360 };
+// タイトル画面のボタン位置 (TitleScene: x = 240)
+export const STAGE1_BTN = { x: 240, y: 190 };
+export const STAGE2_BTN = { x: 240, y: 260 };
+export const START_BTN = { x: 240, y: 350 };
+export const SHOP_BTN = { x: 240, y: 420 };
 
 export async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -96,8 +99,22 @@ export async function openShop(page: Page): Promise<void> {
   await waitForScene(page, 'ShopScene');
 }
 
-// タイトル画面からゲームへ
+// タイトル画面からゲームへ (選択済みステージで開始)
 export async function startGame(page: Page): Promise<void> {
+  await slowClick(page, START_BTN.x, START_BTN.y);
+  await waitForScene(page, 'MainScene');
+}
+
+// タイトル画面のステージボタンをクリックしてステージを選択
+export async function selectStage(page: Page, stageId: StageId): Promise<void> {
+  const btn = stageId === 'stage1' ? STAGE1_BTN : STAGE2_BTN;
+  await slowClick(page, btn.x, btn.y);
+  await sleep(100);
+}
+
+// タイトル画面から指定ステージでゲームへ (ステージ選択 → start クリック)
+export async function startGameWithStage(page: Page, stageId: StageId): Promise<void> {
+  await selectStage(page, stageId);
   await slowClick(page, START_BTN.x, START_BTN.y);
   await waitForScene(page, 'MainScene');
 }

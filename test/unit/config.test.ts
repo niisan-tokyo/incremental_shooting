@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ITEM, UPGRADE } from '../../src/config';
+import {
+  BOSS,
+  DIFFICULTY,
+  ENEMY,
+  KILL_TO_BOSS,
+  KILL_TO_LEADER,
+  STAGES,
+  STAGE_ORDER,
+  ITEM,
+  UPGRADE,
+} from '../../src/config';
 
 describe('UPGRADE コスト', () => {
   it('attackPower: 10 * 2^p', () => {
@@ -45,5 +55,51 @@ describe('ITEM weights', () => {
     for (const weight of Object.values(ITEM.weights)) {
       expect(weight).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('STAGES', () => {
+  it('STAGE_ORDER は [stage1, stage2] の順', () => {
+    expect(STAGE_ORDER).toEqual(['stage1', 'stage2']);
+  });
+
+  it('stage1 は既存の定数 (ENEMY / DIFFICULTY / BOSS / KILL_TO_*) に準拠する', () => {
+    const s = STAGES.stage1;
+    expect(s.id).toBe('stage1');
+    expect(s.name).toBe('Stage 1');
+    expect(s.enemyBaseHp).toBe(ENEMY.baseHp);
+    expect(s.enemyHpStep).toBe(1);
+    expect(s.enemyHpStepSeconds).toBe(DIFFICULTY.hpStepSeconds);
+    expect(s.spawnInterval).toBe(ENEMY.spawnInterval);
+    expect(s.spawnStepSeconds).toBe(DIFFICULTY.spawnStepSeconds);
+    expect(s.spawnRateStep).toBe(DIFFICULTY.spawnRateStep);
+    expect(s.spawnCount).toBe(1);
+    expect(s.killToLeader).toBe(KILL_TO_LEADER);
+    expect(s.killToBoss).toBe(KILL_TO_BOSS);
+    expect(s.bossHpMultiplier).toBe(BOSS.hpMultiplier);
+    expect(s.bossLaserBaseInterval).toBe(BOSS.laserBaseInterval);
+    expect(s.bossLaserMinInterval).toBe(BOSS.laserMinInterval);
+  });
+
+  it('stage2 は stage1 より難易度が高い (基本パラメータが厳しい)', () => {
+    const s1 = STAGES.stage1;
+    const s2 = STAGES.stage2;
+    expect(s2.id).toBe('stage2');
+    expect(s2.name).toBe('Stage 2');
+    // 敵の初期体力・上昇量
+    expect(s2.enemyBaseHp).toBeGreaterThan(s1.enemyBaseHp);
+    expect(s2.enemyHpStep).toBeGreaterThan(s1.enemyHpStep);
+    // 出現頻度 (短間隔・速い上昇・同時多数)
+    expect(s2.spawnInterval).toBeLessThan(s1.spawnInterval);
+    expect(s2.spawnStepSeconds).toBeLessThan(s1.spawnStepSeconds);
+    expect(s2.spawnRateStep).toBeGreaterThan(s1.spawnRateStep);
+    expect(s2.spawnCount).toBeGreaterThan(s1.spawnCount);
+    // リーダー / ボス出現の敵撃破数 (小さいほど出現頻度が高い = 難しい)
+    expect(s2.killToLeader).toBeLessThan(s1.killToLeader);
+    expect(s2.killToBoss).toBeLessThan(s1.killToBoss);
+    // ボスの体力倍率・攻撃頻度
+    expect(s2.bossHpMultiplier).toBeGreaterThan(s1.bossHpMultiplier);
+    expect(s2.bossLaserBaseInterval).toBeLessThan(s1.bossLaserBaseInterval);
+    expect(s2.bossLaserMinInterval).toBeLessThan(s1.bossLaserMinInterval);
   });
 });
