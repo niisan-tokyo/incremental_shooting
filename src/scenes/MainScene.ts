@@ -23,6 +23,7 @@ import {
   getAttackInterval,
   getAttackPower,
   getHpGain,
+  getItemPickupRange,
   getPlayerColor,
   getPlayerSpeed,
   getPenetrateAttack,
@@ -475,12 +476,15 @@ export class MainScene extends Phaser.Scene {
     for (let i = 0; i < BOSS.itemCount; i++) {
       const ox = Phaser.Math.Between(-BOSS.itemSpread, BOSS.itemSpread);
       const oy = Phaser.Math.Between(-BOSS.itemSpread, BOSS.itemSpread);
-      this.dropItem(x + ox, y + oy);
+      // 左右方向の速度をランダムに設定し、散らばらせる
+      const vx = Phaser.Math.Between(-BOSS.itemVx, BOSS.itemVx);
+      this.dropItem(x + ox, y + oy, vx);
     }
   }
 
-  private dropItem(x: number, y: number): void {
+  private dropItem(x: number, y: number, vx: number = 0): void {
     const item = new Item(this, x, y, this.rollItemKind());
+    item.vx = vx;
     this.items.add(item, true);
   }
 
@@ -491,15 +495,32 @@ export class MainScene extends Phaser.Scene {
   private updateItems(delta: number): void {
     const items = this.items.getChildren().slice();
     const dt = delta / 1000;
+    // 回収範囲は通常範囲 (アイテム半径 + 自機半径) の (1 + 購入回数) 倍
+    const pickupRange = getItemPickupRange(this.upgrades.itemRange);
     for (let i = 0; i < items.length; i++) {
       const item = items[i] as Item;
+      // 横方向: 速度の逆方向への減速で、しばらく後に横方向に止まる
+      if (item.vx > 0) {
+        item.vx = Math.max(0, item.vx - ITEM.vxDecel * dt);
+      } else if (item.vx < 0) {
+        item.vx = Math.min(0, item.vx + ITEM.vxDecel * dt);
+      }
+      item.x += item.vx * dt;
+      // 画面外の左右に出ようとした場合は横方向速度を 0 にして辺に止める (そのまま消えずに落下)
+      if (item.x < ITEM.size / 2) {
+        item.x = ITEM.size / 2;
+        item.vx = 0;
+      } else if (item.x > GAME_WIDTH - ITEM.size / 2) {
+        item.x = GAME_WIDTH - ITEM.size / 2;
+        item.vx = 0;
+      }
       item.vy += ITEM.acceleration * dt; // 下方へ加速
       item.y += item.vy * dt;
       if (item.y > GAME_HEIGHT + ITEM.size) {
         this.items.remove(item, true, true);
         continue;
       }
-      if (isColliding(item.x, item.y, ITEM.size / 2, this.player.x, this.player.y, PLAYER.radius)) {
+      if (Math.hypot(item.x - this.player.x, item.y - this.player.y) < pickupRange) {
         this.items.remove(item, true, true);
         this.score += SCORE_PER_ITEM;
         this.scoreText.setText(`Score: ${this.score}`);

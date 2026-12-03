@@ -144,13 +144,15 @@ export async function startGameWithStage(page: Page, stageId: StageId): Promise<
 
 // ショップ画面のアイコンに hover する (パネル表示)
 // アイコン位置: 従来の4つはひし形の頂点 (攻撃力・HP・攻撃間隔・速度)、
-// 貫通弾は攻撃力の右側・攻撃間隔の上側 (外向き三角形の第3頂点)
+// 貫通弾は攻撃力の右側・攻撃間隔の上側 (外向き三角形の第3頂点)、
+// アイテム回収範囲は攻撃力の左側・HPの上側 (貫通弾と左右対称)
 export const ICONS = {
   attackPower: { x: 240, y: 225 },
   hp: { x: 145, y: 320 },
   attackInterval: { x: 335, y: 320 },
   speed: { x: 240, y: 415 },
   penetrate: { x: 335, y: 225 },
+  itemRange: { x: 145, y: 225 },
 } as const;
 
 export async function hoverIcon(page: Page, key: keyof typeof ICONS): Promise<void> {
@@ -176,11 +178,12 @@ export async function clickPanelBuyButton(page: Page): Promise<void> {
 
 // 一覧表示モードの行的購入ボタン (ROW_BUTTON_X = 395, ROW_Y により各アップグレードの y)
 export const ROW_BUTTONS = {
-  attackPower: { x: 395, y: 215 },
-  hp: { x: 395, y: 310 },
-  attackInterval: { x: 395, y: 405 },
-  speed: { x: 395, y: 500 },
-  penetrate: { x: 395, y: 590 },
+  attackPower: { x: 395, y: 205 },
+  hp: { x: 395, y: 283 },
+  attackInterval: { x: 395, y: 361 },
+  speed: { x: 395, y: 439 },
+  penetrate: { x: 395, y: 517 },
+  itemRange: { x: 395, y: 595 },
 } as const;
 
 export async function clickRowBuyButton(page: Page, key: keyof typeof ROW_BUTTONS): Promise<void> {

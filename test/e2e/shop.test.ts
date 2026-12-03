@@ -27,7 +27,7 @@ describe('ShopScene', () => {
     expect(active).toBe(true);
   });
 
-  it('5 アイコンが配置される (従来の4つはひし形の頂点を維持、貫通弾は攻撃力の右側・攻撃間隔の上側)', async ({
+  it('6 アイコンが配置される (従来の4つはひし形の頂点を維持、貫通弾は攻撃力の右側・攻撃間隔の上側、回収範囲は攻撃力の左側・HPの上側)', async ({
     page,
   }) => {
     await clearStorage(page);
@@ -46,12 +46,18 @@ describe('ShopScene', () => {
     expect(icons.penetrate.y).toBe(icons.attackPower.y);
     expect(icons.penetrate.x).toBeGreaterThan(icons.attackPower.x);
     expect(icons.penetrate.y).toBeLessThan(icons.attackInterval.y);
+    // アイテム回収範囲は攻撃力の左側 (同じ y で x が小さい) と HP の上側 (同じ x で y が小さい)
+    expect(icons.itemRange).toEqual({ x: 145, y: 225 });
+    expect(icons.itemRange.x).toBe(icons.hp.x);
+    expect(icons.itemRange.y).toBe(icons.attackPower.y);
+    expect(icons.itemRange.x).toBeLessThan(icons.attackPower.x);
+    expect(icons.itemRange.y).toBeLessThan(icons.hp.y);
   });
 
-  it('初期バッジはすべて 0、コスト表示は コイン: 10 (攻撃/HP/速度) / コイン: 50 (間隔) / コイン: 100 (貫通)', async ({ page }) => {
+  it('初期バッジはすべて 0、コスト表示は コイン: 10 (攻撃/HP/速度) / コイン: 50 (間隔) / コイン: 100 (貫通) / コイン: 100 (回収)', async ({ page }) => {
     await clearStorage(page);
     await openShop(page);
-    for (const key of ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate'] as const) {
+    for (const key of ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate', 'itemRange'] as const) {
       expect(await getSceneText(page, 'ShopScene', `badgeText.${key}`)).toBe('0');
     }
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackPower')).toBe('コイン: 10');
@@ -59,6 +65,7 @@ describe('ShopScene', () => {
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackInterval')).toBe('コイン: 50');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.speed')).toBe('コイン: 10');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.penetrate')).toBe('コイン: 100');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.itemRange')).toBe('コイン: 100');
   });
 
   it('パネルはホバー中のアイコンの直下に配置される (x は画面内に clamped)', async ({ page }) => {
@@ -81,6 +88,8 @@ describe('ShopScene', () => {
     expect(await panelPos()).toEqual({ x: 150, y: 440 });
     await hoverIcon(page, 'penetrate');
     expect(await panelPos()).toEqual({ x: 330, y: 345 });
+    await hoverIcon(page, 'itemRange');
+    expect(await panelPos()).toEqual({ x: 150, y: 345 });
   });
 
   it('速度 hover パネルの説明・コスト表示・購入ボタンはアクティブ', async ({ page }) => {
@@ -254,6 +263,41 @@ describe('ShopScene', () => {
     expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: MAX');
     expect(await getSceneText(page, 'ShopScene', 'buyButtonText')).toBe('購入不可');
     const coinsBefore = await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins);
+    await clickPanelBuyButton(page);
+    expect(await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins)).toBe(coinsBefore);
+  });
+
+  it('アイテム回収範囲を 1 回購入 → コイン 100→0、バッジ 1、コスト 100→1000 (10^(2+1))', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [COIN.localStorageKey]: '100' });
+    await openShop(page);
+    await hoverIcon(page, 'itemRange');
+    await clickPanelBuyButton(page);
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 0');
+    expect(await getSceneText(page, 'ShopScene', 'badgeText.itemRange')).toBe('1');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.itemRange')).toBe('コイン: 1000');
+    const saved = await page.evaluate(
+      (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
+      UPGRADE.localStorageKey,
+    );
+    expect(saved.itemRange).toBe(1);
+  });
+
+  it('アイテム回収範囲を 5 回購入すると MAX 表示・購入不可 (6 目の購入は不可)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [COIN.localStorageKey]: '10000000' });
+    await openShop(page);
+    for (let i = 0; i < 5; i++) {
+      await hoverIcon(page, 'itemRange');
+      await clickPanelBuyButton(page);
+    }
+    expect(await getSceneText(page, 'ShopScene', 'badgeText.itemRange')).toBe('5');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.itemRange')).toBe('MAX');
+    expect(await getSceneText(page, 'ShopScene', 'panelCountText')).toBe('購入回数: 5/5 (MAX)');
+    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: MAX');
+    expect(await getSceneText(page, 'ShopScene', 'buyButtonText')).toBe('購入不可');
+    const coinsBefore = await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins);
+    await hoverIcon(page, 'itemRange');
     await clickPanelBuyButton(page);
     expect(await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins)).toBe(coinsBefore);
   });

@@ -5,6 +5,7 @@ import {
   getAttackInterval,
   getAttackPower,
   getHpGain,
+  getItemPickupRange,
   getPlayerColor,
   getPlayerSpeed,
   getPenetrateAttack,
@@ -107,6 +108,24 @@ describe('GameMath', () => {
     it('購入回数分だけ増加する (1 + 購入回数)', () => {
       expect(getHpGain(1)).toBe(2);
       expect(getHpGain(3)).toBe(4);
+    });
+  });
+
+  describe('アイテム回収範囲 (getItemPickupRange)', () => {
+    it('購入回数 0 のときは通常範囲 (アイテム半径 + 自機半径)', () => {
+      // ITEM.size / 2 + PLAYER.radius = 16/2 + 12 = 20
+      expect(getItemPickupRange(0)).toBe(20);
+    });
+
+    it('通常範囲の (1 + 購入回数) 倍', () => {
+      expect(getItemPickupRange(1)).toBe(40);
+      expect(getItemPickupRange(3)).toBe(80);
+      expect(getItemPickupRange(5)).toBe(120);
+    });
+
+    it('購入回数が増えるほど範囲が広がる', () => {
+      expect(getItemPickupRange(1)).toBeGreaterThan(getItemPickupRange(0));
+      expect(getItemPickupRange(5)).toBeGreaterThan(getItemPickupRange(1));
     });
   });
 

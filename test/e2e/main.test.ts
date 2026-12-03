@@ -1,5 +1,5 @@
 import { describe, it, expect } from './framework';
-import { UPGRADE } from '../../src/config';
+import { BOSS, GAME_WIDTH, ITEM, SCORE_PER_ITEM, UPGRADE } from '../../src/config';
 import { getAttackPower, getPenetrateAttack } from '../../src/utils/GameMath';
 import { clearStorage, getSceneState, getSceneText, setStorage, sleep, startGame, waitForGameReady } from './helpers';
 
@@ -190,5 +190,155 @@ describe('MainScene', () => {
     // 敵 (HP 1) は撃破され、弾も消滅 (攻撃力 1 <= HP 1)
     expect(result.enemyAfter).toBe(result.enemyBefore - 1);
     expect(result.bulletCount).toBe(0);
+  });
+
+  it('アイテム回収範囲は通常の(1+購入回数)倍になる (itemRange=1 で 30px のアイテムも回収)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, {
+      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, penetrate: 0, itemRange: 1 }),
+    });
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        dropItem: (x: number, y: number, vx?: number) => void;
+        updateItems: (delta: number) => void;
+        items: { getChildren: () => unknown[] };
+        player: { x: number; y: number };
+        score: number;
+      };
+      const px = scene.player.x;
+      const py = scene.player.y;
+      const scoreBefore = scene.score;
+      // 通常範囲 (20px) を超え、倍率範囲 (40px) 内の距離にアイテムを配置
+      scene.dropItem(px + 30, py, 0);
+      scene.updateItems(16);
+      return {
+        scoreBefore,
+        scoreAfter: scene.score,
+        itemCount: scene.items.getChildren().length,
+      };
+    });
+    expect(result.scoreAfter).toBe(result.scoreBefore + SCORE_PER_ITEM);
+    expect(result.itemCount).toBe(0);
+  });
+
+  it('アイテム回収範囲は通常のまま (itemRange=0 で 30px のアイテムは回収されない)', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        dropItem: (x: number, y: number, vx?: number) => void;
+        updateItems: (delta: number) => void;
+        items: { getChildren: () => unknown[] };
+        player: { x: number; y: number };
+        score: number;
+      };
+      const px = scene.player.x;
+      const py = scene.player.y;
+      const scoreBefore = scene.score;
+      // 通常範囲 (20px) を超える距離にアイテムを配置
+      scene.dropItem(px + 30, py, 0);
+      scene.updateItems(16);
+      return {
+        scoreBefore,
+        scoreAfter: scene.score,
+        itemCount: scene.items.getChildren().length,
+      };
+    });
+    expect(result.scoreAfter).toBe(result.scoreBefore);
+    expect(result.itemCount).toBe(1);
+  });
+
+  it('ボス撃破時のアイテムにはランダムな横方向速度が設定される (dropBossItems)', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        dropBossItems: (x: number, y: number) => void;
+        items: { getChildren: () => unknown[] };
+        player: { x: number; y: number };
+      };
+      const px = scene.player.x;
+      const py = scene.player.y;
+      scene.dropBossItems(px, py - 200);
+      const vxs = (scene.items.getChildren() as { vx: number }[]).map((it) => it.vx);
+      return { count: vxs.length, vxs };
+    });
+    expect(result.count).toBe(BOSS.itemCount);
+    // すべて [-BOSS.itemVx, BOSS.itemVx] の範囲内
+    for (const vx of result.vxs) {
+      expect(vx).toBeBetween(-BOSS.itemVx, BOSS.itemVx);
+    }
+    // 少なくとも 1 個は非ゼロ (すべてちょうど 0 は実質不可能)
+    expect(result.vxs.some((vx) => Math.abs(vx) > 0)).toBe(true);
+  });
+
+  it('ボス撃破アイテムは横方向速度の逆方向に減速し、しばらく後に横方向に止まる', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        dropItem: (x: number, y: number, vx?: number) => void;
+        updateItems: (delta: number) => void;
+        items: { getChildren: () => unknown[] };
+        player: { x: number; y: number };
+      };
+      const px = scene.player.x;
+      const py = scene.player.y;
+      // 横方向速度 100 px/sec のアイテムを配置
+      scene.dropItem(px + 50, py, 100);
+      const item = scene.items.getChildren()[0] as { x: number; vx: number };
+      const x0 = item.x;
+      const vx0 = item.vx;
+      // 70 フレーム (1.12秒) 更新 (減速 100 px/sec^2 で 1秒後に止まる)
+      for (let i = 0; i < 70; i++) {
+        scene.updateItems(16);
+      }
+      const item2 = scene.items.getChildren()[0] as { x: number; vx: number };
+      return { x0, vx0, xAfter: item2.x, vxAfter: item2.vx };
+    });
+    // 横方向に移動した (正方向へ)
+    expect(result.xAfter).toBeGreaterThan(result.x0);
+    // 減速してほぼゼロ (100 / 100 = 1秒で止まる)
+    expect(Math.abs(result.vxAfter)).toBeLessThan(1);
+  });
+
+  it('画面外の左右に出ようとしたアイテムは横方向速度を0にして辺に止まり、消えずに落下する', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        dropItem: (x: number, y: number, vx?: number) => void;
+        updateItems: (delta: number) => void;
+        items: { getChildren: () => unknown[] };
+      };
+      // 右端付近を右へ高速、左端付近を左へ高速で移動するアイテムを各配置
+      scene.dropItem(470, 200, 200); // 右へ
+      scene.dropItem(10, 200, -200); // 左へ
+      const before = scene.items.getChildren() as { y: number }[];
+      const y0 = [before[0].y, before[1].y];
+      // 80 フレーム (1.28秒) 更新 (上昇後、落下して初期高さを超え、画面下まで落ちない距離)
+      for (let i = 0; i < 80; i++) {
+        scene.updateItems(16);
+      }
+      const after = scene.items.getChildren() as { x: number; y: number; vx: number }[];
+      return {
+        count: after.length,
+        right: { x: after[0].x, y: after[0].y, vx: after[0].vx },
+        left: { x: after[1].x, y: after[1].y, vx: after[1].vx },
+        y0,
+      };
+    });
+    // 両方とも消去されず (存在し続ける)
+    expect(result.count).toBe(2);
+    // 右側のアイテムは右端 (GAME_WIDTH - ITEM.size/2) で止まり、横方向速度は 0
+    expect(result.right.vx).toBe(0);
+    expect(result.right.x).toBeCloseTo(GAME_WIDTH - ITEM.size / 2, 2);
+    // 左側のアイテムは左端 (ITEM.size/2) で止まり、横方向速度は 0
+    expect(result.left.vx).toBe(0);
+    expect(result.left.x).toBeCloseTo(ITEM.size / 2, 2);
+    // 落下 (y が増加)
+    expect(result.right.y).toBeGreaterThan(result.y0[0]);
+    expect(result.left.y).toBeGreaterThan(result.y0[1]);
   });
 });

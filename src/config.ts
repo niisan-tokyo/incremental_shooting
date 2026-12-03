@@ -59,12 +59,15 @@ export const BOSS = {
   laserMinInterval: 300, // ms (発射間隔の下限)
   itemCount: 20, // 撃破時に出現するアイテム数
   itemSpread: 25, // px (アイテム出現の散布半径)
+  itemVx: 100, // px / sec (撃破時アイテムのランダム横方向速度の上限)
 };
 
 export const ITEM = {
   popUpSpeed: 50, // px / sec (出現時、わずかに上方へ移動する初期速度)
   acceleration: 100, // px / sec^2 (上方移動後の下方への加速)
   size: 16, // px
+  vxDecel: 100, // px / sec^2 (ボス撃破アイテムの横方向減速 (一定時間後に横方向に止まる))
+  pickupColor: 0x44ffcc, // アイテム回収範囲アップグレードの色
   colors: {
     hp: 0x44ff44, // HP 増加
     attack: 0xff4488, // 攻撃力増加
@@ -122,6 +125,11 @@ export const UPGRADE = {
     maxPurchases: 1, // 購入回数上限 (1 回: 購入後は攻撃が貫通弾になる)
     // 購入には攻撃力 3 回の購入が前提 (ShopScene でチェック)
     coinCost: (_purchases: number) => 100, // 購入に必要なコイン数 (固定)
+  },
+  itemRange: {
+    maxPurchases: 5, // 購入回数上限
+    // アイテム回収範囲 = 通常範囲 (アイテム半径 + 自機半径) × (1 + 購入回数)
+    coinCost: (purchases: number) => 10 ** (2 + purchases), // 購入に必要なコイン数
   },
 };
 

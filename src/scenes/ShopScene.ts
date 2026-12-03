@@ -66,6 +66,7 @@ export class ShopScene extends Phaser.Scene {
     attackInterval: false,
     speed: false,
     penetrate: false,
+    itemRange: false,
   };
 
   constructor() {
@@ -137,12 +138,14 @@ export class ShopScene extends Phaser.Scene {
     // 従来の4つはひし形の頂点 (攻撃力・HP・攻撃間隔・速度) をそのまま維持。
     // 貫通弾は攻撃力の右側・攻撃間隔の上側に配置 (攻撃力(240,225)と攻撃間隔(335,320)の
     // 外側に外向く三角形を作る)。
+    // アイテム回収範囲は攻撃力の左側・HPの上側に配置 (貫通弾と左右対称)。
     const icons: Record<UpgradeKey, { x: number; y: number }> = {
       attackPower: { x: 240, y: 225 },
       hp: { x: 145, y: 320 },
       attackInterval: { x: 335, y: 320 },
       speed: { x: 240, y: 415 },
       penetrate: { x: 335, y: 225 },
+      itemRange: { x: 145, y: 225 },
     };
     this.icons = icons;
 
@@ -258,7 +261,7 @@ export class ShopScene extends Phaser.Scene {
       circle.strokeCircle(ROW_ICON_X, y, ROW_ICON_RADIUS);
       this.rowContainer.add(circle);
 
-      const label = this.add.text(ROW_LABEL_X, y - 18, UPGRADE_ROW_LABELS[key], {
+      const label = this.add.text(ROW_LABEL_X, y - 16, UPGRADE_ROW_LABELS[key], {
         fontFamily: 'monospace',
         fontSize: '18px',
         color: '#ffffff',
@@ -266,7 +269,7 @@ export class ShopScene extends Phaser.Scene {
       label.setOrigin(0, 0.5);
       this.rowContainer.add(label);
 
-      const desc = this.add.text(ROW_LABEL_X, y + 8, UPGRADE_ROW_DESCS[key], {
+      const desc = this.add.text(ROW_LABEL_X, y + 4, UPGRADE_ROW_DESCS[key], {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: '#aaaaaa',
@@ -274,7 +277,7 @@ export class ShopScene extends Phaser.Scene {
       desc.setOrigin(0, 0.5);
       this.rowContainer.add(desc);
 
-      const count = this.add.text(ROW_LABEL_X, y + 30, '', {
+      const count = this.add.text(ROW_LABEL_X, y + 20, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#ffffff',
@@ -282,7 +285,7 @@ export class ShopScene extends Phaser.Scene {
       count.setOrigin(0, 0.5);
       this.rowContainer.add(count);
 
-      const cost = this.add.text(ROW_COST_X, y - 18, '', {
+      const cost = this.add.text(ROW_COST_X, y - 16, '', {
         fontFamily: 'monospace',
         fontSize: '16px',
         color: '#ffff44',
@@ -559,7 +562,7 @@ export class ShopScene extends Phaser.Scene {
 }
 
 // アップグレードの表示順
-const UPGRADE_ORDER: UpgradeKey[] = ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate'];
+const UPGRADE_ORDER: UpgradeKey[] = ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate', 'itemRange'];
 
 // アップグレードのアイコンラベル (短縮)
 const UPGRADE_LABELS: Record<UpgradeKey, string> = {
@@ -568,6 +571,7 @@ const UPGRADE_LABELS: Record<UpgradeKey, string> = {
   attackInterval: '間隔',
   speed: '速度',
   penetrate: '貫通',
+  itemRange: '回収',
 };
 
 // アップグレードのアイコン色
@@ -577,6 +581,7 @@ const UPGRADE_COLORS: Record<UpgradeKey, number> = {
   attackInterval: ITEM.colors.attackInterval,
   speed: ITEM.colors.speed,
   penetrate: BULLET.penetrateColor,
+  itemRange: ITEM.pickupColor,
 };
 
 // 一覧表示モードの行ラベル・説明
@@ -586,6 +591,7 @@ const UPGRADE_ROW_LABELS: Record<UpgradeKey, string> = {
   attackInterval: '攻撃間隔',
   speed: '移動速度上昇',
   penetrate: '貫通弾',
+  itemRange: 'アイテム回収範囲',
 };
 
 const UPGRADE_ROW_DESCS: Record<UpgradeKey, string> = {
@@ -594,6 +600,7 @@ const UPGRADE_ROW_DESCS: Record<UpgradeKey, string> = {
   attackInterval: '攻撃間隔レベルの初期値・最大値を上昇',
   speed: '移動速度レベルの初期値・最大値を上昇',
   penetrate: '弾は敵を貫通し、残りの攻撃力で直進',
+  itemRange: 'アイテムの回収範囲を(1+購入回数)倍にする',
 };
 
 // ロック状態 (購入条件未達の貫通弾) のアイコン色
@@ -616,15 +623,16 @@ const ICON_RADIUS = 30;
 // 購入回数バッジの位置オフセット・半径
 const BADGE_OFFSET = 18;
 const BADGE_RADIUS = 11;
-// 一覧表示モードの行
+// 一覧表示モードの行 (アップグレード 6 種類を 640px の画面に収めるため行高は 64)
 const ROW_W = 440;
-const ROW_H = 92;
+const ROW_H = 64;
 const ROW_Y: Record<UpgradeKey, number> = {
-  attackPower: 215,
-  hp: 310,
-  attackInterval: 405,
-  speed: 500,
-  penetrate: 590,
+  attackPower: 205,
+  hp: 283,
+  attackInterval: 361,
+  speed: 439,
+  penetrate: 517,
+  itemRange: 595,
 };
 const ROW_ICON_X = 55;
 const ROW_ICON_RADIUS = 16;
@@ -641,4 +649,5 @@ const DESCRIPTIONS: Record<UpgradeKey, string> = {
   attackInterval: '攻撃間隔: 攻撃間隔レベルの初期値・最大値を上昇',
   speed: '移動速度上昇: 移動速度レベルの初期値・最大値を上昇',
   penetrate: '貫通弾: 弾は敵を貫通し、残りの攻撃力で直進',
+  itemRange: 'アイテム回収範囲: 回収範囲を(1+購入回数)倍にする',
 };

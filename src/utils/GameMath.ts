@@ -27,6 +27,11 @@ export function getHpGain(hpPurchases: number): number {
   return 1 + hpPurchases;
 }
 
+// アイテム回収範囲 (px): 通常範囲 (アイテム半径 + 自機半径) × (1 + 購入回数)
+export function getItemPickupRange(purchases: number): number {
+  return (ITEM.size / 2 + PLAYER.radius) * (1 + purchases);
+}
+
 // 貫通弾が敵に命中した際の新的攻撃力: (攻撃力 - 敵HP) / 2 (最低 1)
 export function getPenetrateAttack(attack: number, hp: number): number {
   return Math.max(1, Math.floor((attack - hp) / 2));

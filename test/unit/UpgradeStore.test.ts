@@ -18,28 +18,31 @@ describe('UpgradeStore', () => {
       attackInterval: 0,
       speed: 0,
       penetrate: 0,
+      itemRange: 0,
     });
   });
 
   it('保存済みの値が読み込まれる', () => {
-    UpgradeStore.save({ attackPower: 2, hp: 1, attackInterval: 3, speed: 4, penetrate: 1 });
+    UpgradeStore.save({ attackPower: 2, hp: 1, attackInterval: 3, speed: 4, penetrate: 1, itemRange: 2 });
     expect(UpgradeStore.load()).toEqual({
       attackPower: 2,
       hp: 1,
       attackInterval: 3,
       speed: 4,
       penetrate: 1,
+      itemRange: 2,
     });
   });
 
   it('上限を超える保存値は上限まで落とされる (report012)', () => {
-    localStorage.setItem(UPGRADE.localStorageKey, JSON.stringify({ attackInterval: 7, speed: 15, penetrate: 2 }));
+    localStorage.setItem(UPGRADE.localStorageKey, JSON.stringify({ attackInterval: 7, speed: 15, penetrate: 2, itemRange: 6 }));
     expect(UpgradeStore.load()).toEqual({
       attackPower: 0,
       hp: 0,
       attackInterval: 5, // maxPurchases: 5 で clamp
       speed: 10, // maxPurchases: 10 で clamp
       penetrate: 1, // maxPurchases: 1 で clamp
+      itemRange: 5, // maxPurchases: 5 で clamp
     });
   });
 
@@ -51,6 +54,7 @@ describe('UpgradeStore', () => {
       attackInterval: 0,
       speed: 0,
       penetrate: 0,
+      itemRange: 0,
     });
   });
 
@@ -62,6 +66,7 @@ describe('UpgradeStore', () => {
       attackInterval: 0,
       speed: 0,
       penetrate: 0,
+      itemRange: 0,
     });
   });
 
@@ -76,6 +81,7 @@ describe('UpgradeStore', () => {
       attackInterval: 0,
       speed: 0,
       penetrate: 0,
+      itemRange: 0,
     });
   });
 
@@ -87,7 +93,9 @@ describe('UpgradeStore', () => {
       attackInterval: 0,
       speed: 0,
       penetrate: 0,
+      itemRange: 0,
     });
-    expect(() => UpgradeStore.save({ attackPower: 1, hp: 0, attackInterval: 0, speed: 0, penetrate: 0 })).not.toThrow();
+    expect(() => UpgradeStore.save({ attackPower: 1, hp: 0, attackInterval: 0, speed: 0, penetrate: 0, itemRange: 0 })).not
+      .toThrow();
   });
 });
