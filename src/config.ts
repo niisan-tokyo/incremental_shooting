@@ -160,7 +160,7 @@ export const DIFFICULTY = {
 // ステージごとの難易度設定。stage1 は既存の定数 (ENEMY / DIFFICULTY / BOSS / KILL_TO_*) に準拠し、
 // stage2 はそれ以上難易度を上げる。
 export interface StageConfig {
-  id: StageId; // ステージID ('stage1' / 'stage2')
+  id: StageId; // ステージID ('stage1' / 'stage2' / 'stage3')
   name: string; // 表示名
   enemyBaseHp: number; // 敵の初期体力 (命中数)
   enemyHpStep: number; // 敵の体力上昇量 (1ステップあたり)
@@ -176,7 +176,7 @@ export interface StageConfig {
   bossLaserMinInterval: number; // ボスの攻撃頻度 (発射間隔の下限, ms)
 }
 
-export type StageId = 'stage1' | 'stage2';
+export type StageId = 'stage1' | 'stage2' | 'stage3';
 
 // ステージの定義 (順序が重要: stage2 は stage1 クリア後に選択可能)
 export const STAGES: Record<StageId, StageConfig> = {
@@ -212,10 +212,26 @@ export const STAGES: Record<StageId, StageConfig> = {
     bossLaserBaseInterval: 1500,
     bossLaserMinInterval: 200,
   },
+  stage3: {
+    id: 'stage3',
+    name: 'Stage 3',
+    enemyBaseHp: 8,
+    enemyHpStep: 8,
+    enemyHpStepSeconds: 35,
+    spawnInterval: 700,
+    spawnStepSeconds: 30,
+    spawnRateStep: 0.3,
+    spawnCount: 4,
+    killToLeader: 8,
+    bossIntervalSeconds: 110,
+    bossHpMultiplier: 400,
+    bossLaserBaseInterval: 1000,
+    bossLaserMinInterval: 100,
+  },
 };
 
 // ステージの表示・選択順
-export const STAGE_ORDER: StageId[] = ['stage1', 'stage2'];
+export const STAGE_ORDER: StageId[] = ['stage1', 'stage2', 'stage3'];
 
 
 

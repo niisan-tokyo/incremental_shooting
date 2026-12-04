@@ -65,9 +65,17 @@ describe('UpgradeStore', () => {
     expect(UpgradeStore.load()).toEqual(emptyState);
   });
 
+  it('clear() で保存済みの状態を削除する', () => {
+    UpgradeStore.save({ ...emptyState, attackPower: 2 });
+    expect(UpgradeStore.load().attackPower).toBe(2);
+    UpgradeStore.clear();
+    expect(UpgradeStore.load()).toEqual(emptyState);
+  });
+
   it('localStorage が利用できない環境では初期値を返す・保存も無視する', () => {
     installLocalStorage(undefined);
     expect(UpgradeStore.load()).toEqual(emptyState);
     expect(() => UpgradeStore.save({ ...emptyState, attackPower: 1 })).not.toThrow();
+    expect(() => UpgradeStore.clear()).not.toThrow();
   });
 });

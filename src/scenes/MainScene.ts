@@ -22,6 +22,7 @@ import {
 import { CoinStore } from '../utils/CoinStore';
 import { UpgradeStore, UpgradeState } from '../utils/UpgradeStore';
 import { StageStore } from '../utils/StageStore';
+import { resetAll } from '../utils/DebugTools';
 import {
   getAttackInterval,
   getAttackPower,
@@ -59,6 +60,7 @@ export class MainScene extends Phaser.Scene {
   private flash!: Phaser.GameObjects.Rectangle;
   private bossHpBarBg!: Phaser.GameObjects.Rectangle;
   private bossHpBarFill!: Phaser.GameObjects.Rectangle;
+  private autoFireText!: Phaser.GameObjects.Text;
   private bossIncomingText!: Phaser.GameObjects.Text;
   private bossIncomingShown = false; // 「Boss incoming!」を表示済みのフラグ
   private gameOverText!: Phaser.GameObjects.Text;
@@ -81,6 +83,8 @@ export class MainScene extends Phaser.Scene {
     d: Phaser.Input.Keyboard.Key;
     space: Phaser.Input.Keyboard.Key;
     restart: Phaser.Input.Keyboard.Key;
+    fire: Phaser.Input.Keyboard.Key;
+    reset: Phaser.Input.Keyboard.Key;
   };
   private score = 0;
   private playerHp = PLAYER.baseHp;
@@ -102,6 +106,7 @@ export class MainScene extends Phaser.Scene {
   private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
   private killCountSinceBoss = 0; // 直前のボス撃破以降の通常敵撃破回数 (ボス出現のトリガー)
   private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
+  private autoFire = false; // 自動発射 (常に攻撃ボタンを押している状態。クリック/スペース中なら無効)
 
   constructor() {
     super('MainScene');
@@ -140,6 +145,15 @@ export class MainScene extends Phaser.Scene {
       fontSize: '20px',
       color: '#ffffff',
     });
+
+    // 自動発射の表示 (オン時にのみ表示)
+    this.autoFireText = this.add.text(GAME_WIDTH - 12, 12, '', {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#ffff44',
+    });
+    this.autoFireText.setOrigin(1, 0.5);
+    this.autoFireText.setVisible(false);
 
     // HP・強化状態の表示は画面下側に配置 (スコアのみ上に保持)
     this.hpText = this.add.text(12, GAME_HEIGHT - 38, `HP: ${this.playerHp}`, {
@@ -280,7 +294,11 @@ export class MainScene extends Phaser.Scene {
       d: keyboard.addKey(KeyCodes.D),
       space: keyboard.addKey(KeyCodes.SPACE),
       restart: keyboard.addKey(KeyCodes.R),
+      fire: keyboard.addKey(KeyCodes.F),
+      reset: keyboard.addKey(KeyCodes.X),
     };
+    this.keys.fire.on('down', () => this.toggleAutoFire());
+    this.keys.reset.on('down', () => this.resetGame());
   }
 
   private drawPlayer(graphics: Phaser.GameObjects.Graphics): void {
@@ -374,9 +392,24 @@ export class MainScene extends Phaser.Scene {
   }
 
   private updateFiring(): void {
-    if (this.keys.space.isDown || this.input.mousePointer.leftButtonDown()) {
+    const manual = this.keys.space.isDown || this.input.mousePointer.leftButtonDown();
+    // 自動発射はクリック/スペースを押していない間のみ有効 (手動攻撃中は手動のみ)
+    if (manual || (this.autoFire && !manual)) {
       this.tryShoot();
     }
+  }
+
+  // 自動発射の切り替え (Fキー)
+  private toggleAutoFire(): void {
+    this.autoFire = !this.autoFire;
+    this.autoFireText.setVisible(this.autoFire);
+    this.autoFireText.setText('AUTO-FIRE ON');
+  }
+
+  // 全リセット (Xキー)。ステージクリア状況・コイン・アップグレードをすべて削除しタイトル画面へ
+  private resetGame(): void {
+    resetAll();
+    this.scene.start('TitleScene');
   }
 
   private tryShoot(): void {

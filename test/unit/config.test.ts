@@ -84,8 +84,8 @@ describe('ITEM weights', () => {
 });
 
 describe('STAGES', () => {
-  it('STAGE_ORDER は [stage1, stage2] の順', () => {
-    expect(STAGE_ORDER).toEqual(['stage1', 'stage2']);
+  it('STAGE_ORDER は [stage1, stage2, stage3] の順', () => {
+    expect(STAGE_ORDER).toEqual(['stage1', 'stage2', 'stage3']);
   });
 
   it('stage1 の設定値 (生値)', () => {

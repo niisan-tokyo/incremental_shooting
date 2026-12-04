@@ -21,7 +21,7 @@ describe('StageStore', () => {
   });
 
   it('無効な値 (未登録のID・空文字・非数値) は空文字として扱われる', () => {
-    for (const raw of ['stage3', '', 'abc', '123']) {
+    for (const raw of ['stage4', '', 'abc', '123']) {
       localStorage.setItem(STAGE.localStorageKey, raw);
       expect(StageStore.load()).toBe('');
     }
@@ -54,15 +54,31 @@ describe('StageStore', () => {
     expect(StageStore.isUnlocked('stage2')).toBe(true);
   });
 
+  it('clear() で保存済みのステージIDを削除する', () => {
+    StageStore.save('stage2');
+    expect(StageStore.load()).toBe('stage2');
+    StageStore.clear();
+    expect(StageStore.load()).toBe('');
+  });
+
   it('localStorage が利用できない環境では空文字を返し・保存も無視する', () => {
     installLocalStorage(undefined);
     expect(StageStore.load()).toBe('');
     expect(StageStore.isUnlocked('stage1')).toBe(true);
     expect(StageStore.isUnlocked('stage2')).toBe(false);
     expect(() => StageStore.save('stage1')).not.toThrow();
+    expect(() => StageStore.clear()).not.toThrow();
   });
 
-  it('STAGE_ORDER は [stage1, stage2] の順', () => {
-    expect(STAGE_ORDER).toEqual(['stage1', 'stage2']);
+  it('stage3 は stage2 クリア前に選択不可、クリア後に選択可能', () => {
+    expect(StageStore.isUnlocked('stage3')).toBe(false);
+    StageStore.save('stage1');
+    expect(StageStore.isUnlocked('stage3')).toBe(false);
+    StageStore.save('stage2');
+    expect(StageStore.isUnlocked('stage3')).toBe(true);
+  });
+
+  it('STAGE_ORDER は [stage1, stage2, stage3] の順', () => {
+    expect(STAGE_ORDER).toEqual(['stage1', 'stage2', 'stage3']);
   });
 });

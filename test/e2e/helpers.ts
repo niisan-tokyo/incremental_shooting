@@ -8,8 +8,9 @@ import { StageId } from '../../src/config';
 // タイトル画面のボタン位置 (TitleScene: x = 240)
 export const STAGE1_BTN = { x: 240, y: 190 };
 export const STAGE2_BTN = { x: 240, y: 260 };
-export const START_BTN = { x: 240, y: 350 };
-export const SHOP_BTN = { x: 240, y: 420 };
+export const STAGE3_BTN = { x: 240, y: 330 };
+export const START_BTN = { x: 240, y: 420 };
+export const SHOP_BTN = { x: 240, y: 490 };
 
 export async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -130,7 +131,7 @@ export async function startGame(page: Page): Promise<void> {
 
 // タイトル画面のステージボタンをクリックしてステージを選択
 export async function selectStage(page: Page, stageId: StageId): Promise<void> {
-  const btn = stageId === 'stage1' ? STAGE1_BTN : STAGE2_BTN;
+  const btn = stageId === 'stage1' ? STAGE1_BTN : stageId === 'stage2' ? STAGE2_BTN : STAGE3_BTN;
   await slowClick(page, btn.x, btn.y);
   await sleep(100);
 }

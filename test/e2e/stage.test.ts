@@ -74,7 +74,55 @@ describe('Stage selection', () => {
     expect(fields.spawnInterval).toBe(STAGES.stage2.spawnInterval);
   });
 
-  it('キー操作で選択を移動し、locked な stage2 をスキップする', async ({ page }) => {
+  it('stage2 未クリア時は title 画面で stage3 が locked (LOCKED 表示・暗視)', async ({ page }) => {
+    await clearStorage(page);
+    await waitForGameReady(page);
+    const state = await getSceneState(page, 'TitleScene', (s) => {
+      const scene = s as { lockText3: { visible: boolean }; stage3Rect: { alpha: number } };
+      return { locked: scene.lockText3.visible, alpha: scene.stage3Rect.alpha };
+    });
+    expect(state.locked).toBe(true);
+    expect(state.alpha).toBe(0.15);
+  });
+
+  it('stage2 クリア済みの storage では stage3 が unlocked (LOCKED 非表示、リロード後に反映)', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [STAGE.localStorageKey]: 'stage2' });
+    // タイトル画面は create() で StageStore を読むため、リロード後に再評価する
+    await page.reload();
+    await waitForGameReady(page);
+    const state = await getSceneState(page, 'TitleScene', (s) => {
+      const scene = s as { lockText3: { visible: boolean }; stage3Rect: { alpha: number } };
+      return { locked: scene.lockText3.visible, alpha: scene.stage3Rect.alpha };
+    });
+    expect(state.locked).toBe(false);
+    expect(state.alpha).toBe(0.3); // デフォルト選択は stage1 なので stage3 は非選択
+  });
+
+  it('locked な stage3 をクリックしても無効 (selectedStage は stage1 のまま)', async ({ page }) => {
+    await clearStorage(page);
+    await waitForGameReady(page);
+    await selectStage(page, 'stage3');
+    const selected = await getSceneState(page, 'TitleScene', (s) => (s as { selectedStage: StageId }).selectedStage);
+    expect(selected).toBe('stage1');
+  });
+
+  it('stage3 を選択して START → MainScene は stage3 の設定で開始する', async ({ page }) => {
+    await clearStorage(page);
+    await setStorage(page, { [STAGE.localStorageKey]: 'stage2' }); // stage3 をアンロック
+    await startGameWithStage(page, 'stage3');
+    const stage = await getSceneState(page, 'MainScene', (s) => (s as { stage: StageConfig }).stage);
+    expect(stage).toEqual(STAGES.stage3);
+    // ランタイム状態は stage の設定から初期化される
+    const fields = await getSceneState(page, 'MainScene', (s) => ({
+      enemyHp: (s as { enemyHp: number }).enemyHp,
+      spawnInterval: (s as { spawnInterval: number }).spawnInterval,
+    }));
+    expect(fields.enemyHp).toBe(STAGES.stage3.enemyBaseHp);
+    expect(fields.spawnInterval).toBe(STAGES.stage3.spawnInterval);
+  });
+
+  it('キー操作で選択を移動し、locked な stage2 / stage3 をスキップする', async ({ page }) => {
     await clearStorage(page);
     await waitForGameReady(page);
     await page.keyboard.press('ArrowDown');
@@ -82,13 +130,20 @@ describe('Stage selection', () => {
       const scene = s as {
         stage1Rect: { alpha: number };
         stage2Rect: { alpha: number };
+        stage3Rect: { alpha: number };
         startRect: { alpha: number };
       };
-      return { stage1: scene.stage1Rect.alpha, stage2: scene.stage2Rect.alpha, start: scene.startRect.alpha };
+      return {
+        stage1: scene.stage1Rect.alpha,
+        stage2: scene.stage2Rect.alpha,
+        stage3: scene.stage3Rect.alpha,
+        start: scene.startRect.alpha,
+      };
     });
-    // stage2 は locked なのでスキップし、選択は start に移動
+    // stage2 / stage3 は locked なのでスキップし、選択は start に移動
     expect(state.start).toBe(0.9);
     expect(state.stage1).toBe(0.3);
     expect(state.stage2).toBe(0.15); // locked なため暗視
+    expect(state.stage3).toBe(0.15); // locked なため暗視
   });
 });

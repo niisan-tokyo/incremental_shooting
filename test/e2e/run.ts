@@ -10,6 +10,7 @@ import { getSuites } from './framework';
 import './shop.test';
 import './main.test';
 import './stage.test';
+import './debug.test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist');

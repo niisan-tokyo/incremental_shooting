@@ -20,6 +20,7 @@ import {
   PLAYER,
   BULLET,
   SCORE_PER_HIT,
+  SCORE_PER_ITEM,
   COIN,
   FINAL_BOSS_NUMBER,
   type StageId,
@@ -42,19 +43,32 @@ const MAX_TIME = 1500; // シミュレーションの上限時間 (秒)
 const SEEDS = [1, 2, 3, 4, 5];
 
 // ---------- シーン (プレイヤーが持つ強化) ----------
-type Purchases = {
+export type Purchases = {
   attackPower?: number;
   hp?: number;
   attackInterval?: number;
   speed?: number;
   spread?: number;
   penetrate?: number;
+  drone?: number;
+  itemRange?: number;
 };
 
 const SCENARIOS: Record<string, Purchases> = {
   'no upgrades': { attackPower: 0, hp: 0, attackInterval: 0, speed: 0 },
   'basic x1': { attackPower: 1, hp: 1, attackInterval: 1, speed: 1 },
   'basic + penetrate': { attackPower: 3, hp: 1, attackInterval: 1, speed: 1, penetrate: 1 },
+  // stage3 クリア判定用 (ユーザーの実際の強化構成)
+  'stage3 loadout': {
+    attackPower: 10,
+    hp: 10,
+    attackInterval: 9, // lv10 (レベル = 1 + 購入回数)
+    speed: 10,
+    spread: 1,
+    penetrate: 1,
+    drone: 1,
+    itemRange: 1,
+  },
 };
 
 // ---------- シード付き PRNG (mulberry32) ----------
@@ -99,7 +113,7 @@ function applyItem(kind: ItemKind, s: PlayerState, hpGain: number): void {
 }
 
 // ---------- シミュレーション ----------
-interface SimResult {
+export interface SimResult {
   cleared: boolean;
   score: number;
   coins: number;
@@ -112,7 +126,7 @@ interface SimResult {
   endAi: number;
 }
 
-function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResult {
+export function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResult {
   const st = STAGES[stageId];
   const rng = mulberry32(seed);
 
@@ -122,6 +136,8 @@ function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResu
   const speedPurchases = purchases.speed ?? 0;
   const spread = purchases.spread ?? 0;
   const penetrate = purchases.penetrate ?? 0;
+  const drone = purchases.drone ?? 0;
+  // itemRange はシミュレーションで「全アイテム回収」を前提しているため無効 (実測では取得範囲が広がるだけ)
 
   // 初期値は MainScene.restart() と一致 (攻撃間隔・速度レベルの初期値 = 1 + 購入回数)
   const s: PlayerState = {
@@ -163,7 +179,8 @@ function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResu
     const apow = getAttackPower(ap, s.attack);
     const ai = getAttackInterval(s.ai) / 1000;
     const spreadCount = getSpreadCount(spread);
-    const dps = apow * spreadCount / ai;
+    // ドローンはプレイヤーと同時発射 (同種の弾) なので DPS は (1 + ドローン数) 倍
+    const dps = apow * spreadCount * (1 + drone) / ai;
     peakDps = Math.max(peakDps, dps);
 
     // ボスへの DPS: 貫通ありは通常敵処理後の残り、貫通なしは NO_PEN_GAP 倍
@@ -198,6 +215,7 @@ function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResu
     if (boss === null) {
       while (killCount >= nextLeader) {
         totalItems += 1;
+        score += SCORE_PER_ITEM;
         applyItem(rollItemKind(rng() * 100), s, hpGain);
         nextLeader += st.killToLeader;
       }
@@ -234,6 +252,7 @@ function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResu
         killSinceBoss = 0;
         for (let i = 0; i < BOSS.itemCount; i++) {
           totalItems += 1;
+          score += SCORE_PER_ITEM;
           applyItem(rollItemKind(rng() * 100), s, hpGain);
         }
         if (bossCount === FINAL_BOSS_NUMBER) {
@@ -310,4 +329,7 @@ function main(): void {
   console.log('\n================ END ================');
 }
 
-main();
+// 直接実行時のみ main を実行 (ツールから import した場合は実行しない)
+if (process.argv[1]?.endsWith('sim.ts')) {
+  main();
+}

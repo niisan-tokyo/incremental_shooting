@@ -51,4 +51,12 @@ export class UpgradeStore {
       // 保存不能な環境では無視する
     }
   }
+
+  static clear(): void {
+    try {
+      localStorage.removeItem(UPGRADE.localStorageKey);
+    } catch {
+      // 保存不能な環境では無視する
+    }
+  }
 }

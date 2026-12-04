@@ -19,4 +19,12 @@ export class CoinStore {
       // 保存不能な環境では無視する
     }
   }
+
+  static clear(): void {
+    try {
+      localStorage.removeItem(COIN.localStorageKey);
+    } catch {
+      // 保存不能な環境では無視する
+    }
+  }
 }

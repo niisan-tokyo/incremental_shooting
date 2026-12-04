@@ -70,6 +70,18 @@ function deepEqual(actual: unknown, expected: unknown): boolean {
   return true;
 }
 
+export interface NotExpectation {
+  toBe(expected: unknown): void;
+  toEqual(expected: unknown): void;
+  toBeCloseTo(expected: number, precision?: number): void;
+  toBeTruthy(): void;
+  toBeFalsy(): void;
+  toBeGreaterThan(expected: number): void;
+  toBeLessThan(expected: number): void;
+  toBeBetween(min: number, max: number): void;
+  toContain(item: unknown): void;
+}
+
 export interface Expectation {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
@@ -80,6 +92,7 @@ export interface Expectation {
   toBeLessThan(expected: number): void;
   toBeBetween(min: number, max: number): void;
   toContain(item: unknown): void;
+  not: NotExpectation;
 }
 
 export function expect(actual: unknown): Expectation {
@@ -135,6 +148,60 @@ export function expect(actual: unknown): Expectation {
       } else {
         fail(`toContain supports string or array only, got ${typeof actual}`);
       }
+    },
+    not: {
+      toBe(expected) {
+        if (Object.is(actual, expected)) {
+          fail(`expected ${show(actual)} not to be ${show(expected)}`);
+        }
+      },
+      toEqual(expected) {
+        if (deepEqual(actual, expected)) {
+          fail(`expected ${show(actual)} not to equal ${show(expected)}`);
+        }
+      },
+      toBeCloseTo(expected, precision = 2) {
+        const a = actual as number;
+        const diff = Math.abs(a - expected);
+        const tolerance = 10 ** -precision / 2;
+        if (Number.isFinite(a) && diff <= tolerance) {
+          fail(`expected ${show(actual)} not to be close to ${show(expected)} (precision ${precision})`);
+        }
+      },
+      toBeTruthy() {
+        if (!actual) fail(`expected ${show(actual)} not to be truthy`);
+      },
+      toBeFalsy() {
+        if (actual) fail(`expected ${show(actual)} not to be falsy`);
+      },
+      toBeGreaterThan(expected) {
+        if ((actual as number) > expected) {
+          fail(`expected ${show(actual)} not to be greater than ${show(expected)}`);
+        }
+      },
+      toBeLessThan(expected) {
+        if ((actual as number) < expected) {
+          fail(`expected ${show(actual)} not to be less than ${show(expected)}`);
+        }
+      },
+      toBeBetween(min, max) {
+        if (!((actual as number) >= min) || !((actual as number) <= max)) {
+          fail(`expected ${show(actual)} not to be between ${show(min)} and ${show(max)}`);
+        }
+      },
+      toContain(item) {
+        if (typeof actual === 'string') {
+          if (actual.includes(String(item))) {
+            fail(`expected ${show(actual)} not to contain ${show(item)}`);
+          }
+        } else if (Array.isArray(actual)) {
+          if (actual.includes(item)) {
+            fail(`expected ${show(actual)} not to contain ${show(item)}`);
+          }
+        } else {
+          fail(`toContain supports string or array only, got ${typeof actual}`);
+        }
+      },
     },
   };
 }

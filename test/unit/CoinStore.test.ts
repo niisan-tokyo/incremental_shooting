@@ -37,9 +37,17 @@ describe('CoinStore', () => {
     expect(CoinStore.load()).toBe(12);
   });
 
+  it('clear() で保存済みの値を削除する', () => {
+    CoinStore.save(90);
+    expect(CoinStore.load()).toBe(90);
+    CoinStore.clear();
+    expect(CoinStore.load()).toBe(0);
+  });
+
   it('localStorage が利用できない環境では 0 を返す・保存も無視する', () => {
     installLocalStorage(undefined);
     expect(CoinStore.load()).toBe(0);
     expect(() => CoinStore.save(10)).not.toThrow();
+    expect(() => CoinStore.clear()).not.toThrow();
   });
 });

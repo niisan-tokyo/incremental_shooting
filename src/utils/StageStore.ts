@@ -41,4 +41,12 @@ export class StageStore {
     const currentIdx = STAGE_ORDER.findIndex((s) => s === current);
     return currentIdx >= index - 1;
   }
+
+  static clear(): void {
+    try {
+      localStorage.removeItem(STAGE.localStorageKey);
+    } catch {
+      // 保存不能な環境では無視する
+    }
+  }
 }
