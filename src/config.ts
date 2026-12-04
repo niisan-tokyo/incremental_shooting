@@ -111,17 +111,17 @@ export const UPGRADE = {
   attackPower: {
     maxPurchases: Infinity, // 購入制限なし
     // 攻撃力の計算値 = floor(購入回数 * 0.9 + 攻撃力レベル * (1 + 0.1 * 購入回数))
-    coinCost: (purchases: number) => 10 * 2 ** purchases, // 購入に必要なコイン数
+    coinCost: (purchases: number) => 2 ** purchases, // 購入に必要なコイン数
   },
   hp: {
     maxPurchases: Infinity, // 購入制限なし
     // HP上昇アイテム取得時のHP上昇量 = 1 + 購入回数
-    coinCost: (purchases: number) => 10 * 2 ** purchases, // 購入に必要なコイン数
+    coinCost: (purchases: number) => 2 ** purchases, // 購入に必要なコイン数
   },
   attackInterval: {
     maxPurchases: 5, // 購入回数上限
     // 攻撃間隔レベルの初期値 = 1 + 購入回数 (最大値も +購入回数)
-    coinCost: (purchases: number) => 5 * 10 ** (1 + purchases), // 購入に必要なコイン数
+    coinCost: (purchases: number) => 2 ** purchases, // 購入に必要なコイン数
   },
   speed: {
     maxPurchases: 10, // 購入回数上限
@@ -146,7 +146,7 @@ export const UPGRADE = {
   drone: {
     maxPurchases: 5, // 購入回数上限 (ドローンの数 = 購入回数)
     // 自機に追従するドローンを 1 つずつ追加 (当たり判定なし)
-    coinCost: (purchases: number) => 5 * 10 ** (2 + 2 * purchases), // 購入に必要なコイン数
+    coinCost: (purchases: number) => 5 * 10 ** (2 + purchases), // 購入に必要なコイン数
   },
 };
 

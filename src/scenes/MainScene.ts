@@ -137,21 +137,22 @@ export class MainScene extends Phaser.Scene {
       color: '#ffffff',
     });
 
-    this.hpText = this.add.text(12, 38, `HP: ${this.playerHp}`, {
+    // HP・強化状態の表示は画面下側に配置 (スコアのみ上に保持)
+    this.hpText = this.add.text(12, GAME_HEIGHT - 38, `HP: ${this.playerHp}`, {
       fontFamily: 'monospace',
       fontSize: '20px',
       color: '#ffffff',
     });
 
-    this.attackText = this.add.text(12, 64, `ATK: ${this.playerAttack} | SIZE: ${this.playerBulletSize}`, {
+    this.attackText = this.add.text(12, GAME_HEIGHT - 12, `ATK: ${this.playerAttack}`, {
       fontFamily: 'monospace',
       fontSize: '20px',
       color: '#ffffff',
     });
 
     // ボスHPバー (ボス出現時に表示、ボス撃破時に非表示)
-    this.bossHpBarBg = this.add.rectangle(12, 88, GAME_WIDTH - 24, 10, 0x333333, 0.7);
-    this.bossHpBarFill = this.add.rectangle(12, 88, GAME_WIDTH - 24, 10, BOSS.color);
+    this.bossHpBarBg = this.add.rectangle(0, 88, GAME_WIDTH, 10, 0x333333, 0.7);
+    this.bossHpBarFill = this.add.rectangle(0, 88, GAME_WIDTH, 10, 0x9acd32);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
 
@@ -471,7 +472,7 @@ export class MainScene extends Phaser.Scene {
   private updateBossHpBar(): void {
     if (!this.boss) return;
     const ratio = Math.max(0, this.boss.hp / this.boss.maxHp);
-    this.bossHpBarFill.setSize((GAME_WIDTH - 24) * ratio, 10);
+    this.bossHpBarFill.setSize(GAME_WIDTH * ratio, 10);
   }
 
   private showBossAppearText(): void {
@@ -763,9 +764,8 @@ export class MainScene extends Phaser.Scene {
   }
 
   private updateAttackText(): void {
-    const penetrate = this.upgrades.penetrate > 0 ? ' | PEN' : '';
     this.attackText.setText(
-      `ATK: ${this.getAttackPower()} | SIZE: ${this.playerBulletSize} | INT: ${this.playerAttackIntervalLevel} | SPD: ${this.playerSpeedLevel} | SPR: ${getSpreadCount(this.upgrades.spread)} | DRN: ${this.upgrades.drone}${penetrate}`,
+      `ATK: ${this.getAttackPower()} | SPD: ${this.playerSpeedLevel} | INT: ${this.playerAttackIntervalLevel}`,
     );
   }
 

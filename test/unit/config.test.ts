@@ -12,21 +12,21 @@ import {
 } from '../../src/config';
 
 describe('UPGRADE コスト', () => {
-  it('attackPower: 10 * 2^p', () => {
-    expect(UPGRADE.attackPower.coinCost(0)).toBe(10);
-    expect(UPGRADE.attackPower.coinCost(1)).toBe(20);
-    expect(UPGRADE.attackPower.coinCost(2)).toBe(40);
+  it('attackPower: 2^p', () => {
+    expect(UPGRADE.attackPower.coinCost(0)).toBe(1);
+    expect(UPGRADE.attackPower.coinCost(1)).toBe(2);
+    expect(UPGRADE.attackPower.coinCost(2)).toBe(4);
   });
 
-  it('hp: 10 * 2^p', () => {
-    expect(UPGRADE.hp.coinCost(0)).toBe(10);
-    expect(UPGRADE.hp.coinCost(3)).toBe(80);
+  it('hp: 2^p', () => {
+    expect(UPGRADE.hp.coinCost(0)).toBe(1);
+    expect(UPGRADE.hp.coinCost(3)).toBe(8);
   });
 
-  it('attackInterval: 5 * 10^(1+p)', () => {
-    expect(UPGRADE.attackInterval.coinCost(0)).toBe(50);
-    expect(UPGRADE.attackInterval.coinCost(1)).toBe(500);
-    expect(UPGRADE.attackInterval.coinCost(4)).toBe(500000);
+  it('attackInterval: 2^p', () => {
+    expect(UPGRADE.attackInterval.coinCost(0)).toBe(1);
+    expect(UPGRADE.attackInterval.coinCost(1)).toBe(2);
+    expect(UPGRADE.attackInterval.coinCost(4)).toBe(16);
   });
 
   it('speed: 10 * 4^p (report013)', () => {
@@ -53,12 +53,12 @@ describe('UPGRADE コスト', () => {
     expect(UPGRADE.spread.coinCost(2)).toBe(5000000);
   });
 
-  it('drone: 5 * 10^(2+2p) (report018)', () => {
+  it('drone: 5 * 10^(2+p)', () => {
     expect(UPGRADE.drone.coinCost(0)).toBe(500);
-    expect(UPGRADE.drone.coinCost(1)).toBe(50000);
-    expect(UPGRADE.drone.coinCost(2)).toBe(5000000);
-    expect(UPGRADE.drone.coinCost(4)).toBe(5 * 10 ** 10);
-    expect(UPGRADE.drone.coinCost(5)).toBe(5 * 10 ** 12);
+    expect(UPGRADE.drone.coinCost(1)).toBe(5000);
+    expect(UPGRADE.drone.coinCost(2)).toBe(50000);
+    expect(UPGRADE.drone.coinCost(4)).toBe(5 * 10 ** 6);
+    expect(UPGRADE.drone.coinCost(5)).toBe(5 * 10 ** 7);
   });
 
   it('購入回数上限', () => {

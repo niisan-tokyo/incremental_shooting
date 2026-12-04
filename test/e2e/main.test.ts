@@ -1,5 +1,5 @@
 import { describe, it, expect } from './framework';
-import { BOSS, GAME_WIDTH, ITEM, SCORE_PER_ITEM, UPGRADE } from '../../src/config';
+import { BOSS, GAME_HEIGHT, GAME_WIDTH, ITEM, SCORE_PER_ITEM, UPGRADE } from '../../src/config';
 import { getAttackPower, getPenetrateAttack } from '../../src/utils/GameMath';
 import { clearStorage, getSceneState, getSceneText, setStorage, sleep, startGame, waitForGameReady } from './helpers';
 
@@ -88,13 +88,12 @@ describe('MainScene', () => {
     expect(await getSceneState(page, 'MainScene', (s) => (s as { playerHp: number }).playerHp)).toBe(3);
   });
 
-  it('貫通弾を購入後は発射した弾が貫通弾になる (HUD に PEN)', async ({ page }) => {
+  it('貫通弾を購入後は発射した弾が貫通弾になる', async ({ page }) => {
     await clearStorage(page);
     await setStorage(page, {
       [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 3, hp: 0, attackInterval: 0, speed: 0, penetrate: 1 }),
     });
     await startGame(page);
-    expect(await getSceneText(page, 'MainScene', 'attackText')).toContain('PEN');
     await page.evaluate(() => {
       const scene = window.__game.scene.getScene('MainScene') as unknown as {
         tryShoot: () => void;
@@ -477,14 +476,60 @@ describe('MainScene', () => {
     expect(result.bulletCount).toBe(6);
   });
 
-  it('同時発射・ドローンを購入すると HUD に SPR / DRN が表示される', async ({ page }) => {
+  it('スコアは上に残ったまま、HP / 攻撃力表示は画面下側に移動', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    const state = await getSceneState(page, 'MainScene', (s) => {
+      const scene = s as {
+        scoreText: { y: number };
+        hpText: { y: number };
+        attackText: { y: number };
+      };
+      return { scoreY: scene.scoreText.y, hpY: scene.hpText.y, attackY: scene.attackText.y };
+    });
+    expect(state.scoreY).toBe(12);
+    expect(state.hpY).toBe(GAME_HEIGHT - 38);
+    expect(state.attackY).toBe(GAME_HEIGHT - 12);
+  });
+
+  it('HUD の強化状態表示は HP / ATK / SPD / INT のみ (SIZE / SPR / DRN / PEN なし)', async ({ page }) => {
     await clearStorage(page);
     await setStorage(page, {
-      [UPGRADE.localStorageKey]: JSON.stringify({ attackPower: 0, hp: 0, attackInterval: 0, speed: 0, spread: 2, drone: 3 }),
+      [UPGRADE.localStorageKey]: JSON.stringify({
+        attackPower: 1,
+        hp: 2,
+        attackInterval: 1,
+        speed: 1,
+        penetrate: 1,
+        spread: 1,
+        drone: 1,
+      }),
     });
     await startGame(page);
-    const text = await getSceneText(page, 'MainScene', 'attackText');
-    expect(text).toContain('SPR: 5');
-    expect(text).toContain('DRN: 3');
+    const hpText = await getSceneText(page, 'MainScene', 'hpText');
+    const attackText = await getSceneText(page, 'MainScene', 'attackText');
+    expect(hpText).toContain('HP:');
+    expect(attackText).toContain('ATK:');
+    expect(attackText).toContain('SPD:');
+    expect(attackText).toContain('INT:');
+    expect(attackText.includes('SIZE')).toBe(false);
+    expect(attackText.includes('SPR')).toBe(false);
+    expect(attackText.includes('DRN')).toBe(false);
+    expect(attackText.includes('PEN')).toBe(false);
+  });
+
+  it('ボスHPバーは画面端から端まで、色は黄緑色 (0x9acd32)', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    const state = await getSceneState(page, 'MainScene', (s) => {
+      const scene = s as {
+        bossHpBarBg: { x: number; width: number };
+        bossHpBarFill: { fillColor: number };
+      };
+      return { bgX: scene.bossHpBarBg.x, bgWidth: scene.bossHpBarBg.width, fillColor: scene.bossHpBarFill.fillColor };
+    });
+    expect(state.bgX).toBe(0);
+    expect(state.bgWidth).toBe(GAME_WIDTH);
+    expect(state.fillColor).toBe(0x9acd32);
   });
 });

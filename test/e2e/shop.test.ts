@@ -64,15 +64,15 @@ describe('ShopScene', () => {
     expect(icons.drone.x).toBeGreaterThan(icons.speed.x);
   });
 
-  it('初期バッジはすべて 0、コスト表示は コイン: 10 (攻撃/HP/速度) / コイン: 50 (間隔) / コイン: 100 (貫通) / コイン: 100 (回収) / コイン: 500 (同時発射/ドローン)', async ({ page }) => {
+  it('初期バッジはすべて 0、コスト表示は コイン: 1 (攻撃/HP/間隔) / コイン: 10 (速度) / コイン: 100 (貫通) / コイン: 100 (回収) / コイン: 500 (同時発射/ドローン)', async ({ page }) => {
     await clearStorage(page);
     await openShop(page);
     for (const key of ['attackPower', 'hp', 'attackInterval', 'speed', 'penetrate', 'itemRange', 'spread', 'drone'] as const) {
       expect(await getSceneText(page, 'ShopScene', `badgeText.${key}`)).toBe('0');
     }
-    expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackPower')).toBe('コイン: 10');
-    expect(await getSceneText(page, 'ShopScene', 'iconCostText.hp')).toBe('コイン: 10');
-    expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackInterval')).toBe('コイン: 50');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackPower')).toBe('コイン: 1');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.hp')).toBe('コイン: 1');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.attackInterval')).toBe('コイン: 1');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.speed')).toBe('コイン: 10');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.penetrate')).toBe('コイン: 100');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.itemRange')).toBe('コイン: 100');
@@ -116,18 +116,18 @@ describe('ShopScene', () => {
     expect(await getSceneText(page, 'ShopScene', 'buyButtonText')).toBe('購入');
   });
 
-  it('速度を 1 回購入 → コイン 90→80、バッジ 1、コスト 10→40 (10 * 4^1)', async ({ page }) => {
+  it('速度を 1 回購入 → コイン 99→89、バッジ 1、コスト 10→40 (10 * 4^1)', async ({ page }) => {
     await clearStorage(page);
     await setStorage(page, { [COIN.localStorageKey]: '100' });
     await openShop(page);
-    // 攻撃力 1 回購入 (100→90)
+    // 攻撃力 1 回購入 (100→99)
     await hoverIcon(page, 'attackPower');
     await clickPanelBuyButton(page);
-    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 90');
-    // 速度 1 回購入 (90→80)
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 99');
+    // 速度 1 回購入 (99→89)
     await hoverIcon(page, 'speed');
     await clickPanelBuyButton(page);
-    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 80');
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 89');
     expect(await getSceneText(page, 'ShopScene', 'badgeText.speed')).toBe('1');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.speed')).toBe('コイン: 40');
   });
@@ -149,7 +149,7 @@ describe('ShopScene', () => {
     expect(state).toEqual({ icons: false, rows: true, toggle: 'アイコン表示' });
   });
 
-  it('一覧モードで攻撃力を購入 → コイン 80→60、購入回数 2、コスト コイン: 40、バッジも 2', async ({
+  it('一覧モードで攻撃力を購入 → コイン 80→78、購入回数 2、コスト コイン: 4、バッジも 2', async ({
     page,
   }) => {
     await clearStorage(page);
@@ -160,9 +160,9 @@ describe('ShopScene', () => {
     await openShop(page);
     await toggleListMode(page);
     await clickRowBuyButton(page, 'attackPower');
-    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 60');
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 78');
     expect(await getSceneText(page, 'ShopScene', 'rows.attackPower.count')).toBe('購入回数: 2');
-    expect(await getSceneText(page, 'ShopScene', 'rows.attackPower.cost')).toBe('コイン: 40');
+    expect(await getSceneText(page, 'ShopScene', 'rows.attackPower.cost')).toBe('コイン: 4');
     expect(await getSceneText(page, 'ShopScene', 'badgeText.attackPower')).toBe('2');
     const saved = await page.evaluate(
       (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
@@ -240,19 +240,19 @@ describe('ShopScene', () => {
     await clearStorage(page);
     await setStorage(page, { [COIN.localStorageKey]: '1000' });
     await openShop(page);
-    // 攻撃力 3 回購入 (10 + 20 + 40 = 70)
+    // 攻撃力 3 回購入 (1 + 2 + 4 = 7)
     for (let i = 0; i < 3; i++) {
       await hoverIcon(page, 'attackPower');
       await clickPanelBuyButton(page);
     }
-    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 930');
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 993');
     // 貫通弾のアイコンが色付き (0x44ffff) に変わって選択可能になる
     expect(await getIconColor(page, 'penetrate')).toBe(0x44ffff);
     await hoverIcon(page, 'penetrate');
     expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: 100');
     expect(await getSceneText(page, 'ShopScene', 'buyButtonText')).toBe('購入');
     await clickPanelBuyButton(page);
-    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 830');
+    expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 893');
     expect(await getSceneText(page, 'ShopScene', 'badgeText.penetrate')).toBe('1');
     const saved = await page.evaluate(
       (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
@@ -349,7 +349,7 @@ describe('ShopScene', () => {
     expect(await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins)).toBe(coinsBefore);
   });
 
-  it('ドローンを 1 回購入 → コイン 500→0、バッジ 1、コスト 500→50000 (5*10^(2+2))', async ({ page }) => {
+  it('ドローンを 1 回購入 → コイン 500→0、バッジ 1、コスト 500→5000 (5*10^(2+1))', async ({ page }) => {
     await clearStorage(page);
     await setStorage(page, { [COIN.localStorageKey]: '500' });
     await openShop(page);
@@ -358,7 +358,7 @@ describe('ShopScene', () => {
     await clickPanelBuyButton(page);
     expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 0');
     expect(await getSceneText(page, 'ShopScene', 'badgeText.drone')).toBe('1');
-    expect(await getSceneText(page, 'ShopScene', 'iconCostText.drone')).toBe('コイン: 50000');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.drone')).toBe('コイン: 5000');
     const saved = await page.evaluate(
       (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
       UPGRADE.localStorageKey,
@@ -368,8 +368,8 @@ describe('ShopScene', () => {
 
   it('ドローンを 5 回購入すると MAX 表示・購入不可 (6 目の購入は不可)', async ({ page }) => {
     await clearStorage(page);
-    // ドローンのコストは 5*10^(2+2p) と急激に増える (5回分の合計 ~505 億)なので十分なコインを用意
-    await setStorage(page, { [COIN.localStorageKey]: '100000000000' });
+    // ドローンのコストは 5*10^(2+p) と増える (5回分の合計 5,555,550)なので十分なコインを用意
+    await setStorage(page, { [COIN.localStorageKey]: '10000000' });
     await openShop(page);
     for (let i = 0; i < 5; i++) {
       await hoverIcon(page, 'drone');
