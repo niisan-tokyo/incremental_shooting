@@ -3,7 +3,8 @@ import { BOSS, GAME_WIDTH, GAME_HEIGHT } from '../config';
 import { Enemy } from './Enemy';
 
 /**
- * Boss. A very large enemy that appears after KILL_TO_BOSS normal enemies are killed.
+ * Boss. A very large enemy that appears after the kill count since the last boss
+ * reaches the expected kills for DIFFICULTY.bossIntervalSeconds at the current spawn rate.
  * It has 5x the size and 100x the HP of a normal enemy, wanders randomly in the
  * upper half of the screen, and fires laser bullets from the left and right edges
  * toward the player.

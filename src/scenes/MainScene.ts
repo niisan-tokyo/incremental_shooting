@@ -14,6 +14,7 @@ import {
   FLASH,
   COIN,
   STAGES,
+  DIFFICULTY,
   UPGRADE,
   StageConfig,
   StageId,
@@ -58,6 +59,8 @@ export class MainScene extends Phaser.Scene {
   private flash!: Phaser.GameObjects.Rectangle;
   private bossHpBarBg!: Phaser.GameObjects.Rectangle;
   private bossHpBarFill!: Phaser.GameObjects.Rectangle;
+  private bossIncomingText!: Phaser.GameObjects.Text;
+  private bossIncomingShown = false; // 「Boss incoming!」を表示済みのフラグ
   private gameOverText!: Phaser.GameObjects.Text;
   private gameOverHint!: Phaser.GameObjects.Text;
   private gameClearText!: Phaser.GameObjects.Text;
@@ -97,6 +100,7 @@ export class MainScene extends Phaser.Scene {
   private spawnInterval = STAGES.stage1.spawnInterval; // 現在の生成間隔 (ms)
   private spawnLevel = 0;
   private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
+  private killCountSinceBoss = 0; // 直前のボス撃破以降の通常敵撃破回数 (ボス出現のトリガー)
   private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
 
   constructor() {
@@ -155,6 +159,16 @@ export class MainScene extends Phaser.Scene {
     this.bossHpBarFill = this.add.rectangle(0, 88, GAME_WIDTH, 10, 0x9acd32);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
+
+    // ボス出現予定の予告テキスト (必要撃破数の9割に達したときに表示)
+    this.bossIncomingText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Boss incoming!', {
+      fontFamily: 'monospace',
+      fontSize: '36px',
+      color: '#ffcc00',
+    });
+    this.bossIncomingText.setOrigin(0.5, 0.5);
+    this.bossIncomingText.setDepth(100); // ボスなど後から生成される物体より前面に表示
+    this.bossIncomingText.setVisible(false);
 
     this.gameOverText = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20, 'GAME OVER', {
       fontFamily: 'monospace',
@@ -244,6 +258,7 @@ export class MainScene extends Phaser.Scene {
     this.updateFiring();
     this.handleCollisions();
     this.updateSpawning(delta);
+    this.updateBossSpawn();
     this.updateStars(delta);
   }
 
@@ -441,6 +456,8 @@ export class MainScene extends Phaser.Scene {
 
   private spawnBoss(): void {
     this.bossCount += 1;
+    this.killCountSinceBoss = 0;
+    this.hideBossIncomingText();
     const r = ENEMY_BASE_RADIUS * BOSS.sizeMultiplier;
     const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
     const y = GAME_HEIGHT / 4; // 画面上部半分の中央から出現
@@ -670,9 +687,8 @@ export class MainScene extends Phaser.Scene {
       this.dropItem(enemy.x, enemy.y);
     } else if (!this.boss) {
       this.killCount += 1;
-      if (this.killCount % this.stage.killToBoss === 0) {
-        this.spawnBoss();
-      } else if (this.killCount % this.stage.killToLeader === 0) {
+      this.killCountSinceBoss += 1;
+      if (this.killCount % this.stage.killToLeader === 0) {
         this.spawnLeader();
       }
     }
@@ -680,6 +696,8 @@ export class MainScene extends Phaser.Scene {
 
   private onBossDefeated(boss: Boss): void {
     this.boss = null;
+    this.killCountSinceBoss = 0;
+    this.hideBossIncomingText();
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
     if (this.bossCount === FINAL_BOSS_NUMBER) {
@@ -792,8 +810,26 @@ export class MainScene extends Phaser.Scene {
     const spawnLevel = Math.floor(this.difficultyTime / (this.stage.spawnStepSeconds * 1000));
     if (spawnLevel > this.spawnLevel) {
       this.spawnLevel = spawnLevel;
-      this.spawnInterval = this.stage.spawnInterval / Math.pow(1 + this.stage.spawnRateStep, spawnLevel);
+      const interval = this.stage.spawnInterval / Math.pow(1 + this.stage.spawnRateStep, spawnLevel);
+      this.spawnInterval = Math.max(DIFFICULTY.minSpawnInterval, interval);
     }
+  }
+
+  private updateBossSpawn(): void {
+    if (this.boss) return;
+    // 現在の生成レート (spawnCount / spawnInterval) による T 秒間の想定撃破数
+    const requiredKills = Math.ceil((this.stage.bossIntervalSeconds * 1000 * this.stage.spawnCount) / this.spawnInterval);
+    if (this.killCountSinceBoss >= requiredKills) {
+      this.spawnBoss();
+    } else if (!this.bossIncomingShown && this.killCountSinceBoss >= requiredKills * DIFFICULTY.bossIncomingRatio) {
+      this.bossIncomingShown = true;
+      this.bossIncomingText.setVisible(true);
+    }
+  }
+
+  private hideBossIncomingText(): void {
+    this.bossIncomingText.setVisible(false);
+    this.bossIncomingShown = false;
   }
 
   private updateStars(delta: number): void {
@@ -912,6 +948,8 @@ export class MainScene extends Phaser.Scene {
     this.lastShotTime = 0;
     this.spawnTimer = 0;
     this.killCount = 0;
+    this.killCountSinceBoss = 0;
+    this.hideBossIncomingText();
     this.bossCount = 0;
     this.difficultyTime = 0;
     this.enemyHp = this.stage.enemyBaseHp;

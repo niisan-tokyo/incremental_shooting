@@ -50,7 +50,6 @@ export const LEADER = {
 };
 
 export const KILL_TO_LEADER = 5; // 通常敵をN体撃破ごとにリーダーが出現
-export const KILL_TO_BOSS = 200; // 通常敵をN体撃破ごとにボスが出現
 export const FINAL_BOSS_NUMBER = 3; // 最終ボスの出現回数 (このボスを撃破するとゲームクリア)
 
 export const BOSS = {
@@ -154,6 +153,8 @@ export const DIFFICULTY = {
   hpStepSeconds: 60, // N秒ごとに敵のHP (+1) が上昇
   spawnStepSeconds: 30, // M秒ごとに敵の生成頻度 (+20%) が上昇
   spawnRateStep: 0.2, // 1ステップあたりの生成頻度上昇率 (20%)
+  minSpawnInterval: 100, // 敵の生成間隔の下限 (ms)
+  bossIncomingRatio: 0.9, // ボス出現予定の表示開始時点 (必要撃破数の9割に達した時点で「Boss incoming!」を表示)
 };
 
 // ステージごとの難易度設定。stage1 は既存の定数 (ENEMY / DIFFICULTY / BOSS / KILL_TO_*) に準拠し、
@@ -169,7 +170,7 @@ export interface StageConfig {
   spawnRateStep: number; // 1ステップあたりの生成頻度上昇率
   spawnCount: number; // 敵出現時の同時出現数
   killToLeader: number; // リーダー出現までの敵撃破数
-  killToBoss: number; // ボス出現までの敵撃破数
+  bossIntervalSeconds: number; // ボス出現の間隔 (秒)。ボス出現に必要な撃破数は現在の生成レートに比例して算出される
   bossHpMultiplier: number; // ボスの体力倍率 (通常敵に対する)
   bossLaserBaseInterval: number; // ボスの攻撃頻度 (HP最大時の発射間隔, ms)
   bossLaserMinInterval: number; // ボスの攻撃頻度 (発射間隔の下限, ms)
@@ -182,18 +183,18 @@ export const STAGES: Record<StageId, StageConfig> = {
   stage1: {
     id: 'stage1',
     name: 'Stage 1',
-    enemyBaseHp: ENEMY.baseHp,
+    enemyBaseHp: 1,
     enemyHpStep: 1,
-    enemyHpStepSeconds: DIFFICULTY.hpStepSeconds,
-    spawnInterval: ENEMY.spawnInterval,
-    spawnStepSeconds: DIFFICULTY.spawnStepSeconds,
-    spawnRateStep: DIFFICULTY.spawnRateStep,
+    enemyHpStepSeconds: 90, // 敵のHP上昇周期 (秒)
+    spawnInterval: 1100,
+    spawnStepSeconds: 90, // 敵の生成頻度上昇周期 (秒)
+    spawnRateStep: 0.2, // 1ステップあたりの生成頻度上昇率
     spawnCount: 1,
-    killToLeader: KILL_TO_LEADER,
-    killToBoss: KILL_TO_BOSS,
-    bossHpMultiplier: BOSS.hpMultiplier,
-    bossLaserBaseInterval: BOSS.laserBaseInterval,
-    bossLaserMinInterval: BOSS.laserMinInterval,
+    killToLeader: 5,
+    bossIntervalSeconds: 90,
+    bossHpMultiplier: 100,
+    bossLaserBaseInterval: 2000,
+    bossLaserMinInterval: 300,
   },
   stage2: {
     id: 'stage2',
@@ -202,11 +203,11 @@ export const STAGES: Record<StageId, StageConfig> = {
     enemyHpStep: 2,
     enemyHpStepSeconds: 75,
     spawnInterval: 800,
-    spawnStepSeconds: 25,
+    spawnStepSeconds: 50, // 生成頻度上昇の周期を 50s に緩和
     spawnRateStep: 0.25,
     spawnCount: 2,
     killToLeader: 3,
-    killToBoss: 400,
+    bossIntervalSeconds: 120,
     bossHpMultiplier: 200,
     bossLaserBaseInterval: 1500,
     bossLaserMinInterval: 200,

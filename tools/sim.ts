@@ -1,0 +1,313 @@
+// バランスシミュレーションツール
+// src/config.ts のステージ設定 (単一情報源) を読み込み、ゲーム進行をシミュレートして結果を出力する。
+//
+// 使い方:
+//   npm run sim          # npx tsx tools/sim.ts
+//
+// 注: 本シミュレーションはゲームの公式な計算式 (DPS / 敵 HP / 生成レート / ボス laser など) に基づくモデルであり、
+// パラメータの影響を確認するための目安。変更後の影響を見る場合は src/config.ts の数値を変更して再実行する。
+//
+// モデルの前提 (config に含まれない・このファイル冒頭で調整可能):
+//   HIT_FRAC       通常敵接触時の命中確率 (プレイヤーの回避を 50% と仮定)
+//   LASER_HIT_FRAC ボスの laser の命中確率 (90% 回避, 10 回に 1 回命中)
+//   NO_PEN_GAP     貫通なしのとき、ボスに届く DPS の比率
+//   DT / MAX_TIME / SEEDS シミュレーションのステップ・上限・乱数シード
+
+import {
+  STAGES,
+  DIFFICULTY,
+  BOSS,
+  PLAYER,
+  BULLET,
+  SCORE_PER_HIT,
+  COIN,
+  FINAL_BOSS_NUMBER,
+  type StageId,
+} from '../src/config';
+import {
+  getAttackPower,
+  getAttackInterval,
+  getHpGain,
+  getSpreadCount,
+  rollItemKind,
+} from '../src/utils/GameMath';
+import type { ItemKind } from '../src/entities/Item';
+
+// ---------- モデル前提 (調整可能) ----------
+const HIT_FRAC = 0.5; // 通常敵がプレイヤーに接触したときの命中確率 (50% 回避)
+const LASER_HIT_FRAC = 0.1; // ボスの laser の命中確率 (90% 回避, 10 回に 1 回命中)
+const NO_PEN_GAP = 0.15; // 貫通なしのとき、ボスに届く DPS の比率
+const DT = 0.1; // シミュレーションのステップ (秒)
+const MAX_TIME = 1500; // シミュレーションの上限時間 (秒)
+const SEEDS = [1, 2, 3, 4, 5];
+
+// ---------- シーン (プレイヤーが持つ強化) ----------
+type Purchases = {
+  attackPower?: number;
+  hp?: number;
+  attackInterval?: number;
+  speed?: number;
+  spread?: number;
+  penetrate?: number;
+};
+
+const SCENARIOS: Record<string, Purchases> = {
+  'no upgrades': { attackPower: 0, hp: 0, attackInterval: 0, speed: 0 },
+  'basic x1': { attackPower: 1, hp: 1, attackInterval: 1, speed: 1 },
+  'basic + penetrate': { attackPower: 3, hp: 1, attackInterval: 1, speed: 1, penetrate: 1 },
+};
+
+// ---------- シード付き PRNG (mulberry32) ----------
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- プレイヤー状態 ----------
+interface PlayerState {
+  attack: number; // 攻撃力レベル (アイテムで上昇)
+  ai: number; // 攻撃間隔レベル
+  speed: number; // 移動速度レベル
+  hp: number; // HP
+  size: number; // 弾丸サイズ
+  maxAi: number;
+  maxSpeed: number;
+}
+
+// アイテムの効果適用 (MainScene.applyItemEffect と一致)
+function applyItem(kind: ItemKind, s: PlayerState, hpGain: number): void {
+  if (kind === 'hp') {
+    s.hp += hpGain;
+  } else if (kind === 'attack') {
+    s.attack += 1;
+  } else if (kind === 'size') {
+    if (s.size < BULLET.maxSize) s.size += 1;
+    else s.hp += hpGain;
+  } else if (kind === 'attackInterval') {
+    if (s.ai < s.maxAi) s.ai += 1;
+    else s.hp += hpGain;
+  } else if (kind === 'speed') {
+    if (s.speed < s.maxSpeed) s.speed += 1;
+    else s.hp += hpGain;
+  }
+}
+
+// ---------- シミュレーション ----------
+interface SimResult {
+  cleared: boolean;
+  score: number;
+  coins: number;
+  time: number;
+  peakDps: number;
+  totalKills: number;
+  totalItems: number;
+  minHp: number;
+  endAttack: number;
+  endAi: number;
+}
+
+function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResult {
+  const st = STAGES[stageId];
+  const rng = mulberry32(seed);
+
+  const ap = purchases.attackPower ?? 0;
+  const hpPurchases = purchases.hp ?? 0;
+  const aiPurchases = purchases.attackInterval ?? 0;
+  const speedPurchases = purchases.speed ?? 0;
+  const spread = purchases.spread ?? 0;
+  const penetrate = purchases.penetrate ?? 0;
+
+  // 初期値は MainScene.restart() と一致 (攻撃間隔・速度レベルの初期値 = 1 + 購入回数)
+  const s: PlayerState = {
+    attack: PLAYER.baseAttack,
+    ai: 1 + aiPurchases,
+    speed: 1 + speedPurchases,
+    hp: PLAYER.baseHp,
+    size: BULLET.baseSize,
+    maxAi: PLAYER.maxAttackIntervalLevel + aiPurchases,
+    maxSpeed: PLAYER.maxSpeedLevel + speedPurchases,
+  };
+  const hpGain = getHpGain(hpPurchases);
+
+  let killCount = 0;
+  let killSinceBoss = 0;
+  let nextLeader = st.killToLeader;
+  let bossCount = 0;
+  let boss: [number, number] | null = null; // [現在の HP, 最大 HP]
+  let bossLaserTimer = 0;
+  let score = 0;
+  let t = 0;
+  let cleared = false;
+  let peakDps = 0;
+  let totalKills = 0;
+  let totalItems = 0;
+  let minHp = 1;
+
+  while (t < MAX_TIME && !cleared) {
+    // 敵 HP と生成レート (難易度上昇)
+    const eh = st.enemyBaseHp + st.enemyHpStep * Math.floor(t / st.enemyHpStepSeconds);
+    const sl = Math.floor(t / st.spawnStepSeconds);
+    const spawnInterval = Math.max(
+      DIFFICULTY.minSpawnInterval,
+      st.spawnInterval / Math.pow(1 + st.spawnRateStep, sl),
+    );
+    const spawnRate = st.spawnCount / (spawnInterval / 1000);
+
+    // プレイヤー DPS
+    const apow = getAttackPower(ap, s.attack);
+    const ai = getAttackInterval(s.ai) / 1000;
+    const spreadCount = getSpreadCount(spread);
+    const dps = apow * spreadCount / ai;
+    peakDps = Math.max(peakDps, dps);
+
+    // ボスへの DPS: 貫通ありは通常敵処理後の残り、貫通なしは NO_PEN_GAP 倍
+    let dpsBoss = 0;
+    let dpsRegular: number;
+    if (boss !== null) {
+      if (penetrate) {
+        dpsBoss = Math.max(0, dps - spawnRate * eh);
+        dpsRegular = Math.max(0, dps - dpsBoss);
+      } else {
+        dpsBoss = dps * NO_PEN_GAP;
+        dpsRegular = Math.max(0, dps - dpsBoss);
+      }
+    } else {
+      dpsRegular = dps;
+    }
+
+    // 通常敵の撃破
+    const killRate = dpsRegular > 0 ? Math.min(dpsRegular / eh, spawnRate) : 0;
+    const kills = killRate * DT;
+    score += kills * eh * SCORE_PER_HIT;
+    killCount += kills;
+    if (boss === null) killSinceBoss += kills;
+    totalKills += kills;
+
+    // 撃破しきれない通常敵がプレイヤーに接触 (回避分を差し引く)
+    // excess は「体/秒」なのでステップ分 (DT) を掛ける
+    const excess = Math.max(0, spawnRate - killRate);
+    s.hp -= excess * HIT_FRAC * eh * DT;
+
+    // リーダー出現 (killToLeader ごとに 1 個)
+    if (boss === null) {
+      while (killCount >= nextLeader) {
+        totalItems += 1;
+        applyItem(rollItemKind(rng() * 100), s, hpGain);
+        nextLeader += st.killToLeader;
+      }
+    }
+
+    // ボス出現 (現在の生成レート × ボス間隔の想定撃破数に達したとき)
+    if (boss === null) {
+      const required = Math.ceil((st.bossIntervalSeconds * 1000 * st.spawnCount) / spawnInterval);
+      if (killSinceBoss >= required) {
+        bossCount += 1;
+        const mult =
+          bossCount === FINAL_BOSS_NUMBER
+            ? st.bossHpMultiplier * BOSS.finalHpMultiplier
+            : st.bossHpMultiplier;
+        boss = [eh * mult, eh * mult];
+        killSinceBoss = 0;
+      }
+    }
+
+    // ボスとの戦い
+    if (boss !== null) {
+      boss[0] -= dpsBoss * DT;
+      bossLaserTimer += DT * 1000;
+      const interval = Math.max(
+        st.bossLaserMinInterval,
+        st.bossLaserBaseInterval * (boss[0] / boss[1]),
+      );
+      if (bossLaserTimer >= interval) {
+        bossLaserTimer = 0;
+        s.hp -= LASER_HIT_FRAC * eh;
+      }
+      if (boss[0] <= 0) {
+        boss = null;
+        killSinceBoss = 0;
+        for (let i = 0; i < BOSS.itemCount; i++) {
+          totalItems += 1;
+          applyItem(rollItemKind(rng() * 100), s, hpGain);
+        }
+        if (bossCount === FINAL_BOSS_NUMBER) {
+          cleared = true;
+          break;
+        }
+      }
+    }
+
+    minHp = Math.min(minHp, s.hp);
+    if (s.hp <= 0) break;
+    t += DT;
+  }
+
+  const coins = Math.floor(score / (cleared ? COIN.gameClearDivisor : COIN.gameOverDivisor));
+  return {
+    cleared,
+    score: Math.floor(score),
+    coins,
+    time: Math.round(t * 10) / 10,
+    peakDps: Math.round(peakDps * 100) / 100,
+    totalKills: Math.floor(totalKills),
+    totalItems,
+    minHp: Math.round(minHp * 100) / 100,
+    endAttack: s.attack,
+    endAi: s.ai,
+  };
+}
+
+// ---------- 出力 ----------
+const pad = (v: string, w: number) => v.padEnd(w, ' ');
+
+function runScenario(stage: StageId, label: string, purchases: Purchases): void {
+  const results = SEEDS.map((seed) => simulate(stage, purchases, seed));
+  const clears = results.filter((r) => r.cleared).length;
+  const avgCoins = results.reduce((sum, r) => sum + r.coins, 0) / results.length;
+  const avgTime = results.reduce((sum, r) => sum + r.time, 0) / results.length;
+  const avgDps = results.reduce((sum, r) => sum + r.peakDps, 0) / results.length;
+  console.log(
+    `${pad(label, 20)} | ${pad(`${clears}/${results.length}`, 6)} | ${pad(avgCoins.toFixed(1), 10)} | ${pad(
+      `${avgTime.toFixed(0)}s`,
+      8,
+    )} | ${avgDps.toFixed(1)}`,
+  );
+  for (const r of results) {
+    console.log(
+      `    t=${r.time.toFixed(1).padStart(6)}s clear=${r.cleared ? 'YES' : 'no '} score=${String(r.score).padStart(8)} coins=${String(r.coins).padStart(3)} kills=${String(r.totalKills).padStart(5)} items=${String(r.totalItems).padStart(4)} minHP=${r.minHp.toFixed(2).padStart(6)} endAtk=${r.endAttack} endAI=${r.endAi}`,
+    );
+  }
+}
+
+function main(): void {
+  console.log('================ BALANCE SIMULATION ================');
+  console.log('ステージ設定は src/config.ts (STAGES) から読み込み');
+  console.log('');
+  console.log(
+    `header: ${pad('Scenario', 20)} | ${pad('Clears', 6)} | ${pad('Avg Coins', 10)} | ${pad(
+      'Avg Time',
+      8,
+    )} | Peak DPS`,
+  );
+  for (const stageId of Object.keys(STAGES) as StageId[]) {
+    console.log(`\n### ${STAGES[stageId].name} (${stageId})`);
+    console.log(
+      `     ${pad('Scenario', 20)} | ${pad('Clears', 6)} | ${pad('Avg Coins', 10)} | ${pad(
+        'Avg Time',
+        8,
+      )} | Peak DPS`,
+    );
+    for (const [label, purchases] of Object.entries(SCENARIOS)) {
+      runScenario(stageId, label, purchases);
+    }
+  }
+  console.log('\n================ END ================');
+}
+
+main();
