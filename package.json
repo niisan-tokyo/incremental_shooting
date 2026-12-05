@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "npm run build && tsx test/e2e/run.ts",
-    "sim": "tsx tools/sim.ts"
+    "sim": "tsx tools/sim.ts",
+    "search": "tsx tools/search.ts",
+    "find": "tsx tools/find.ts"
   },
   "dependencies": {
     "phaser": "^3.90.0"
