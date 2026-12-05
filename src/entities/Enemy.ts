@@ -35,6 +35,9 @@ export class Enemy extends Phaser.GameObjects.Triangle {
   itemCount: number; // 撃破時のアイテム数 (通常敵は 0)
   laserTimer = 0; // ms (ボスと同じレーザー発射のタイマー)
   laserInterval = 0; // ms (レーザー発射間隔。0 = 発射しない)
+  // 描画三角形の左右の頂点 (中心からの相対座標)。レーザー発射ポイントなどに使用する
+  leftVertex: { x: number; y: number };
+  rightVertex: { x: number; y: number };
 
   constructor(
     scene: Phaser.Scene,
@@ -69,6 +72,8 @@ export class Enemy extends Phaser.GameObjects.Triangle {
     this.maxHp = hp;
     // 当たり判定: 描画三角形を全て含む円 (最遠頂点までの距離) で合わせる
     this.radius = enemyRadius(size, scaleX, scaleY);
+    this.leftVertex = { x: VERTICES[0].x * size * scaleX, y: VERTICES[0].y * size * scaleY };
+    this.rightVertex = { x: VERTICES[1].x * size * scaleX, y: VERTICES[1].y * size * scaleY };
     this.speed = options.speed ?? ENEMY.speed;
     this.minDownSpeed = options.minDownSpeed ?? ENEMY.minDownSpeed;
     this.scoreMultiplier = options.scoreMultiplier ?? 1;

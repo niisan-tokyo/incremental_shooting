@@ -4,7 +4,7 @@
 > When the spec (game behavior) changes, update this document **in the same commit as the code** (see "Spec Change Rules" below).
 > `docs/report001.md` through `docs/report028.md` are change history (diffs against the spec at the time) and are NOT the source of truth. Always check this document for the current spec.
 >
-> Last updated: 2026-12-05 (as of report028)
+> Last updated: 2026-12-05
 
 ## 1. Overview
 
@@ -63,7 +63,7 @@ The basic enemy (missile) is a red triangle. It chases the player, and its downw
 | missile | enemyHp | 90 px/s | base | none | 0 | 1 |
 | heavyMissile | enemyHp x 2 | 90 px/s | 1.5x | none | 1 | 1 |
 | stinger | enemyHp x 0.5 | 270 px/s (minDownSpeed x3 too) | base | every 500ms | 1 | 2 |
-| gunship | enemyHp x 5 | 45 px/s | 1.5x, stretched 2x along travel direction | every 250ms | 2 | 1 |
+| gunship | enemyHp x 5 | 45 px/s | 1.5x, always tall (stretched 2x vertically); when moving horizontally the tall image is rotated sideways to face the travel direction | every 250ms | 2 | 1 |
 
 - **Spawning**: every `spawnInterval` (ms), `spawnCount` enemies appear. The type is rolled from `spawnRates` (per 1000). If no other type matches, a missile spawns.
 - **gunship spawn position**: top edge / left edge / right edge (upper half of screen), 1/3 each. Moves in a straight line to the opposite edge and disappears (does not chase).
@@ -82,7 +82,8 @@ Depends on time `t` (since stage start / restart):
 - **HP**: `enemyHp x BOSS_TYPES[type].hpMultiplier x bossConfig.hpMultiplier` (enemy HP at spawn time)
 - **Movement**: random movement in the upper half of the screen (80 px/s). starSaber is fixed at the center of the upper half (`W/2, H/4`).
 - **Spawning**: after `appearSeconds` (time-based). When the remaining time is 10% or less (`bossIncomingRatio = 0.9`), show "Boss incoming!". Show "Boss appears!!" at spawn.
-- **HP bar**: displayed at the top of the screen.
+- **HP bar**: below the score, full width (x=0, width GAME_WIDTH, height 10 px, y=60), with a white frame (stroke 2 px). The fill (0x9acd32) is inset 1 px, width `(GAME_WIDTH - 2) x hpRatio`. Shown when a boss appears, hidden when the boss is defeated.
+- **Boss name**: shown above the HP bar (y=40). The name comes from `BOSS_TYPES[type].name` (SwarmNest / OrbitalSniper / StarSaber).
 - **Defeat**: drop 20 items (spread radius 25 px, horizontal velocity +/- 100 px/s). Last boss -> game clear. Otherwise -> reset the next boss's timer to `appearSeconds`.
 
 ### Boss types (BOSS_TYPES)
@@ -90,8 +91,8 @@ Depends on time `t` (since stage start / restart):
 | Type | HP multiplier | Size multiplier | scaleX / scaleY | Laser | Summon |
 |---|---|---|---|---|---|
 | swarmNest | 100 | 5 | 1 / 1 | From both ends toward the player. Interval = max(bossLaserMinInterval, bossLaserBaseInterval x hpRatio) | none |
-| orbitalSniper | 75 | 5 | 0.5 / 1 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 10s (1-8) |
-| starSaber | 250 | 5 | 2 / 1 | From both ends straight down. Burst: 10s cycle, 2s duration, 100 ms interval | gunships every 15s (1-4, left/right edges only) |
+| orbitalSniper | 75 | 5 | 0.5 / 1 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 5s (1-8) |
+| starSaber | 250 | 5 | 2 / 1 | From both ends (top-left / top-right vertices) straight down. Burst: 10s cycle, 2s duration, 100 ms interval | gunships every 15s (1-4, left/right edges only) |
 
 - **Summon count**: `round(min + (max - min) x (1 - hpRatio))` (fewer while HP remains).
 - **Laser damage**: the enemy HP (`enemyHp`) at firing time.

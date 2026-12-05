@@ -75,14 +75,14 @@ describe('Boss', () => {
 
     it('一定間隔でスティンガーを召喚する (HP 満状態で min=1)', () => {
       const { boss, spawnStinger } = createBoss(OrbitalSniper, STAGES.stage1, 100);
-      boss.update(10000, 0, 0, 1); // stingerSummonInterval=10000
+      boss.update(5000, 0, 0, 1); // stingerSummonInterval=5000
       expect(spawnStinger).toHaveBeenCalledTimes(1);
     });
 
     it('HP が下がるとスティンガー召喚数が増える (0 状態で max=8)', () => {
       const { boss, spawnStinger } = createBoss(OrbitalSniper, STAGES.stage1, 100);
       boss.hp = 0; // ratio=0 → round(1 + 7*1) = 8
-      boss.update(10000, 0, 0, 1);
+      boss.update(5000, 0, 0, 1);
       expect(spawnStinger).toHaveBeenCalledTimes(8);
     });
   });
@@ -97,6 +97,21 @@ describe('Boss', () => {
       expect(fireLaser).toHaveBeenCalledTimes(4);
       boss.update(t.laserBurstDuration - 2 * t.laserIntervalDuringBurst, 0, 0, 1); // burst 終了
       expect(fireLaser).toHaveBeenCalledTimes(4); // 発射なし
+    });
+
+    it('レーザーは描画三角形の両端 (左上 / 右上頂点) から直下へ発射する', () => {
+      const { boss, fireLaser } = createBoss(StarSaber, STAGES.stage1, 100);
+      const t = BOSS_TYPES.starSaber;
+      boss.update(t.laserIntervalDuringBurst, 0, 0, 1); // burst 中
+      expect(fireLaser).toHaveBeenCalledTimes(2);
+      const [left, right] = fireLaser.mock.calls as Array<[number, number, number, number, number]>;
+      // 発射点は左右の頂点 (可視の両端) で、x 方向速度は 0 (直下)
+      expect(left[0]).toBeCloseTo(boss.x + boss.leftVertex.x, 6);
+      expect(left[1]).toBeCloseTo(boss.y + boss.leftVertex.y, 6);
+      expect(right[0]).toBeCloseTo(boss.x + boss.rightVertex.x, 6);
+      expect(right[1]).toBeCloseTo(boss.y + boss.rightVertex.y, 6);
+      expect(left[2]).toBe(0);
+      expect(right[2]).toBe(0);
     });
 
     it('バースト外では発射しない', () => {

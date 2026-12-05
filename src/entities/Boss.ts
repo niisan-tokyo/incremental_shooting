@@ -26,6 +26,7 @@ export abstract class Boss extends Enemy {
   targetY = 0;
   laserTimer = 0; // ms (レーザー発射のタイマー)
   summonTimer = 0; // ms (スティンガー / ガンシップ召喚のタイマー)
+  name: string; // 表示名 (BOSS_TYPES[type].name)
 
   protected stage: StageConfig;
   protected callbacks: BossCallbacks;
@@ -41,6 +42,7 @@ export abstract class Boss extends Enemy {
   ) {
     const t = BOSS_TYPES[type];
     super(scene, x, y, hp, t.sizeMultiplier, BOSS.color, t.scaleX, t.scaleY);
+    this.name = t.name;
     this.stage = stage;
     this.callbacks = callbacks;
     this.pickTarget();

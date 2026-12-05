@@ -61,8 +61,9 @@ export class MainScene extends Phaser.Scene {
   private hpText!: Phaser.GameObjects.Text;
   private attackText!: Phaser.GameObjects.Text;
   private flash!: Phaser.GameObjects.Rectangle;
-  private bossHpBarBg!: Phaser.GameObjects.Rectangle;
+  private bossHpBarBg!: Phaser.GameObjects.Graphics;
   private bossHpBarFill!: Phaser.GameObjects.Rectangle;
+  private bossNameText!: Phaser.GameObjects.Text;
   private autoFireText!: Phaser.GameObjects.Text;
   private bossIncomingText!: Phaser.GameObjects.Text;
   private bossIncomingShown = false; // 「Boss incoming!」を表示済みのフラグ
@@ -166,22 +167,41 @@ export class MainScene extends Phaser.Scene {
     this.autoFireText.setOrigin(1, 0.5);
     this.autoFireText.setVisible(false);
 
-    // HP・強化状態の表示は画面下側に配置 (スコアのみ上に保持)
-    this.hpText = this.add.text(12, GAME_HEIGHT - 38, `HP: ${this.playerHp}`, {
+    // HP・強化状態の表示は画面下側に配置 (スコアのみ上に保持)。
+    // 下端が画面外にいかないよう、下端 (GAME_HEIGHT - 28) を 20px フォントの底辺に合わせる
+    this.hpText = this.add.text(12, GAME_HEIGHT - 54, `HP: ${this.playerHp}`, {
       fontFamily: 'monospace',
       fontSize: '20px',
       color: '#ffffff',
     });
 
-    this.attackText = this.add.text(12, GAME_HEIGHT - 12, `ATK: ${this.playerAttack}`, {
+    this.attackText = this.add.text(12, GAME_HEIGHT - 28, `ATK: ${this.playerAttack}`, {
       fontFamily: 'monospace',
       fontSize: '20px',
       color: '#ffffff',
     });
 
-    // ボスHPバー (ボス出現時に表示、ボス撃破時に非表示)
-    this.bossHpBarBg = this.add.rectangle(0, 88, GAME_WIDTH, 10, 0x333333, 0.7);
-    this.bossHpBarFill = this.add.rectangle(0, 88, GAME_WIDTH, 10, 0x9acd32);
+    // ボス名 (スコアの直下、HPバーの上に表示。ボス出現時に表示、ボス撃破時に非表示)
+    this.bossNameText = this.add.text(12, 40, '', {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#ffffff',
+    });
+    this.bossNameText.setVisible(false);
+
+    // ボスHPバー (ボス出現時に表示、ボス撃破時に非表示)。
+    // スコアの直下に全幅表示し、白い枠をつけて前面に表示する
+    // setStrokeStyle() を付けた Rectangle はdepth-0レイヤーの描画を破損させるため、
+    // 背景+枠線を Graphics で描画する
+    this.bossHpBarBg = this.add.graphics();
+    this.bossHpBarBg.fillStyle(0x333333, 0.7);
+    this.bossHpBarBg.fillRect(0, 60, GAME_WIDTH, 10);
+    this.bossHpBarBg.lineStyle(2, 0xffffff, 1);
+    this.bossHpBarBg.strokeRect(0, 60, GAME_WIDTH, 10);
+    this.bossHpBarFill = this.add.rectangle(1, 61, GAME_WIDTH - 2, 8, 0x9acd32);
+    this.bossHpBarFill.setOrigin(0, 0); // 左上原点 (デフォルトは中央 0.5) で左寄せ表示
+    this.bossHpBarBg.setDepth(100); // ボスなど後から生成される物体より前面に表示
+    this.bossHpBarFill.setDepth(100);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
 
@@ -514,6 +534,8 @@ export class MainScene extends Phaser.Scene {
     const boss = this.createBoss(x, y, hp, bossConfig.type);
     this.enemies.add(boss, true);
     this.boss = boss;
+    this.bossNameText.setText(boss.name);
+    this.bossNameText.setVisible(true);
     this.bossHpBarBg.setVisible(true);
     this.bossHpBarFill.setVisible(true);
     this.updateBossHpBar();
@@ -541,7 +563,7 @@ export class MainScene extends Phaser.Scene {
   private updateBossHpBar(): void {
     if (!this.boss) return;
     const ratio = Math.max(0, this.boss.hp / this.boss.maxHp);
-    this.bossHpBarFill.setSize(GAME_WIDTH * ratio, 10);
+    this.bossHpBarFill.setSize((GAME_WIDTH - 2) * ratio, 8);
   }
 
   private showBossAppearText(): void {
@@ -728,6 +750,7 @@ export class MainScene extends Phaser.Scene {
   private onBossDefeated(boss: Boss): void {
     this.boss = null;
     this.hideBossIncomingText();
+    this.bossNameText.setVisible(false);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
     if (this.bossIndex >= this.stage.bosses.length) {
@@ -922,6 +945,7 @@ export class MainScene extends Phaser.Scene {
     this.enemies.clear(true, true);
     this.items.clear(true, true);
     this.lasers.clear(true, true);
+    this.bossNameText.setVisible(false);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
   }
@@ -949,6 +973,7 @@ export class MainScene extends Phaser.Scene {
       drone.y = PLAYER.spawnY;
     }
     this.boss = null;
+    this.bossNameText.setVisible(false);
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);

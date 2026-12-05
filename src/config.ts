@@ -92,6 +92,7 @@ export const BOSS = {
 // ボスの種別ごとの設定。HP倍率・サイズ・形状は種別ごとに固定。
 // オービタルスナイパー / スターセイバーは laser / 召喚のパラメータもここに集約する。
 export interface BossTypeConfig {
+  name: string; // 表示名 (ボスHPバーの上に表示)
   hpMultiplier: number; // 基本HP倍率 (通常敵に対する)
   sizeMultiplier: number; // 通常敵のサイズ倍率
   scaleX: number; // 描画形状の X 軸倍率
@@ -124,6 +125,7 @@ export const BOSS_TYPES: {
 } = {
   // ミサイル発射艦-スウォームネスト (既存ボス)。両端から弾を発射し、HP低下とともに間隔が短縮される。
   swarmNest: {
+    name: 'SwarmNest',
     hpMultiplier: 100,
     sizeMultiplier: 5,
     scaleX: 1,
@@ -132,19 +134,21 @@ export const BOSS_TYPES: {
   // 強襲船団司令船-オービタルスナイパー。既存ボスの幅の 1/2 の細長い形状。
   // 先端 1 か所から通常ボスの 1.5 倍速の弾を一定間隔で射撃。
   orbitalSniper: {
+    name: 'OrbitalSniper',
     hpMultiplier: 75,
     sizeMultiplier: 5,
     scaleX: 0.5,
     scaleY: 1,
     laserInterval: 1000,
     laserSpeedMultiplier: 1.5,
-    stingerSummonInterval: 10000,
+    stingerSummonInterval: 5000,
     stingerSummonMinCount: 1,
     stingerSummonMaxCount: 8,
   },
   // 拠点防衛要塞-スターセイバー。既存ボスの幅の 2 倍の横長の形状。
   // 画面上半分の中央に固定。両端から直下に向けて 2 秒ほど連射 (バースト)。
   starSaber: {
+    name: 'StarSaber',
     hpMultiplier: 250,
     sizeMultiplier: 5,
     scaleX: 2,

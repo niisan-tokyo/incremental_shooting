@@ -33,8 +33,9 @@ export class StarSaber extends Boss {
       this.laserTimer += delta;
       if (this.laserTimer >= t.laserIntervalDuringBurst) {
         this.laserTimer = 0;
-        this.callbacks.fireLaser(this.x - this.radius, this.y, 0, BOSS.laserSpeed, enemyHp);
-        this.callbacks.fireLaser(this.x + this.radius, this.y, 0, BOSS.laserSpeed, enemyHp);
+        // 両端 (描画三角形の左上 / 右上頂点) から直下へ発射
+        this.callbacks.fireLaser(this.x + this.leftVertex.x, this.y + this.leftVertex.y, 0, BOSS.laserSpeed, enemyHp);
+        this.callbacks.fireLaser(this.x + this.rightVertex.x, this.y + this.rightVertex.y, 0, BOSS.laserSpeed, enemyHp);
       }
     }
     // サイクル終了でリセット

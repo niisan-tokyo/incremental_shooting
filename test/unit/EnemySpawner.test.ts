@@ -103,5 +103,14 @@ describe('EnemySpawner', () => {
       expect(added.length).toBe(1);
       expect(added[0]).toBeInstanceOf(Gunship);
     });
+
+    it('spawnSummonedGunship() は横移動の Gunship を移動方向へ回転する', () => {
+      const { spawner, added } = makeSpawner(STAGES.stage3);
+      spawner.spawnSummonedGunship();
+      const gunship = added[0] as Gunship;
+      // モックの Between(0,1) = 0.5 なので右端から左向き (vx < 0)
+      expect(gunship.vx).toBeLessThan(0);
+      expect(gunship.rotation).toBe(Math.PI / 2);
+    });
   });
 });

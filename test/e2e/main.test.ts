@@ -596,8 +596,8 @@ describe('MainScene', () => {
       return { scoreY: scene.scoreText.y, hpY: scene.hpText.y, attackY: scene.attackText.y };
     });
     expect(state.scoreY).toBe(12);
-    expect(state.hpY).toBe(GAME_HEIGHT - 38);
-    expect(state.attackY).toBe(GAME_HEIGHT - 12);
+    expect(state.hpY).toBe(GAME_HEIGHT - 54);
+    expect(state.attackY).toBe(GAME_HEIGHT - 28);
   });
 
   it('HUD の強化状態表示は HP / ATK / SPD / INT のみ (SIZE / SPR / DRN / PEN なし)', async ({ page }) => {
@@ -639,6 +639,39 @@ describe('MainScene', () => {
     expect(state.bgX).toBe(0);
     expect(state.bgWidth).toBe(GAME_WIDTH);
     expect(state.fillColor).toBe(0x9acd32);
+  });
+
+  it('ボス出現時、ボスの名前を HPバーの上 (y=40) に表示し、撃破時に隠す', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    // 初期状態: ボス未出現、名前も非表示
+    expect(
+      await getSceneState(page, 'MainScene', (s) =>
+        (s as { bossNameText: { visible: boolean } }).bossNameText.visible,
+      ),
+    ).toBe(false);
+    // bossTimer を 0 に設定 → 次の更新でボス出現
+    await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as { bossTimer: number };
+      scene.bossTimer = 0;
+    });
+    await sleep(100);
+    const state = await getSceneState(page, 'MainScene', (s) => {
+      const scene = s as {
+        boss: { name: string } | null;
+        bossNameText: { visible: boolean; text: string; y: number };
+      };
+      return {
+        bossName: scene.boss ? scene.boss.name : null,
+        visible: scene.bossNameText.visible,
+        text: scene.bossNameText.text,
+        y: scene.bossNameText.y,
+      };
+    });
+    expect(state.bossName).toBeTruthy();
+    expect(state.visible).toBe(true);
+    expect(state.text).toBe(state.bossName);
+    expect(state.y).toBe(40);
   });
 
   it('spawnInterval は 100ms の下限で制限される', async ({ page }) => {

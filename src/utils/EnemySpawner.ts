@@ -140,12 +140,11 @@ export class EnemySpawner {
     const size = GUNSHIP.sizeMultiplier;
     const hp = this.currentEnemyHp * GUNSHIP.hpMultiplier;
     const speed = ENEMY.speed * GUNSHIP.speedMultiplier;
+    // 基本形状は常に縦長 (scaleX = size / scaleY = size * stretchMultiplier) で、
+    // 回転は半径に影響しないため、移動方向に関わらず半径は一定
+    const r = enemyRadius(1, size, size * GUNSHIP.stretchMultiplier);
     // 1: 上端 (下方向へ)、2: 左端 (右方向へ)、3: 右端 (左方向へ)
     const side = Phaser.Math.Between(1, 3);
-    const isVertical = side === 1;
-    const scaleX = isVertical ? size : size * GUNSHIP.stretchMultiplier;
-    const scaleY = isVertical ? size * GUNSHIP.stretchMultiplier : size;
-    const r = enemyRadius(1, scaleX, scaleY);
     if (side === 1) {
       const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
       const gunship = new Gunship(this.scene, x, -r, hp, 0, speed);
@@ -166,9 +165,8 @@ export class EnemySpawner {
     const size = GUNSHIP.sizeMultiplier;
     const hp = this.currentEnemyHp * GUNSHIP.hpMultiplier;
     const speed = ENEMY.speed * GUNSHIP.speedMultiplier;
-    const scaleX = size * GUNSHIP.stretchMultiplier;
-    const scaleY = size;
-    const r = enemyRadius(1, scaleX, scaleY);
+    // spawnGunship と同じ (常に縦長、移動方向に関わらず半径一定)
+    const r = enemyRadius(1, size, size * GUNSHIP.stretchMultiplier);
     const side = Phaser.Math.Between(0, 1);
     const y = Phaser.Math.Between(r, GAME_HEIGHT / 2 - r);
     const gunship =
