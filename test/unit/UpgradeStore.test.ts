@@ -34,11 +34,10 @@ describe('UpgradeStore', () => {
   it('上限を超える保存値は上限まで落とされる (report012)', () => {
     localStorage.setItem(
       UPGRADE.localStorageKey,
-      JSON.stringify({ attackInterval: 7, speed: 15, penetrate: 2, itemRange: 6, spread: 9, drone: 6 }),
+      JSON.stringify({ speed: 15, penetrate: 2, itemRange: 6, spread: 9, drone: 6 }),
     );
     expect(UpgradeStore.load()).toEqual({
       ...emptyState,
-      attackInterval: 5, // maxPurchases: 5 で clamp
       speed: 10, // maxPurchases: 10 で clamp
       penetrate: 1, // maxPurchases: 1 で clamp
       itemRange: 5, // maxPurchases: 5 で clamp
@@ -48,8 +47,8 @@ describe('UpgradeStore', () => {
   });
 
   it('無制限のアップグレードは値のまま', () => {
-    localStorage.setItem(UPGRADE.localStorageKey, JSON.stringify({ attackPower: 100, hp: 100 }));
-    expect(UpgradeStore.load()).toEqual({ ...emptyState, attackPower: 100, hp: 100 });
+    localStorage.setItem(UPGRADE.localStorageKey, JSON.stringify({ attackPower: 100, hp: 100, attackInterval: 7 }));
+    expect(UpgradeStore.load()).toEqual({ ...emptyState, attackPower: 100, hp: 100, attackInterval: 7 });
   });
 
   it('不正な JSON のときは初期値を返す (例外を投げない)', () => {

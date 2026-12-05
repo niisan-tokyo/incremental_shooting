@@ -106,6 +106,7 @@ export class MainScene extends Phaser.Scene {
   private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
   private killCountSinceBoss = 0; // 直前のボス撃破以降の通常敵撃破回数 (ボス出現のトリガー)
   private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
+  private requiredKills = 0; // ボス出現に必要な通常敵撃破回数 (ステージ開始・ボス撃破時に現在の生成レートで固定)
   private autoFire = false; // 自動発射 (常に攻撃ボタンを押している状態。クリック/スペース中なら無効)
 
   constructor() {
@@ -730,6 +731,7 @@ export class MainScene extends Phaser.Scene {
   private onBossDefeated(boss: Boss): void {
     this.boss = null;
     this.killCountSinceBoss = 0;
+    this.requiredKills = this.computeRequiredKills();
     this.hideBossIncomingText();
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
@@ -850,14 +852,20 @@ export class MainScene extends Phaser.Scene {
 
   private updateBossSpawn(): void {
     if (this.boss) return;
-    // 現在の生成レート (spawnCount / spawnInterval) による T 秒間の想定撃破数
-    const requiredKills = Math.ceil((this.stage.bossIntervalSeconds * 1000 * this.stage.spawnCount) / this.spawnInterval);
-    if (this.killCountSinceBoss >= requiredKills) {
+    if (this.killCountSinceBoss >= this.requiredKills) {
       this.spawnBoss();
-    } else if (!this.bossIncomingShown && this.killCountSinceBoss >= requiredKills * DIFFICULTY.bossIncomingRatio) {
+    } else if (!this.bossIncomingShown && this.killCountSinceBoss >= this.requiredKills * DIFFICULTY.bossIncomingRatio) {
       this.bossIncomingShown = true;
       this.bossIncomingText.setVisible(true);
     }
+  }
+
+  // ボス出現に必要な通常敵撃破数を、現在の生成レート (spawnCount / spawnInterval) による
+  // bossIntervalSeconds 間の想定撃破数として計算する。
+  // ボス出現後は生成頻度が上昇するため、ステージ開始・ボス撃破時点で固定して用いる。
+  // (常に現在レートで再計算すると必要数が増え続け、ボスの出現が大幅に遅延する)
+  private computeRequiredKills(): number {
+    return Math.ceil((this.stage.bossIntervalSeconds * 1000 * this.stage.spawnCount) / this.spawnInterval);
   }
 
   private hideBossIncomingText(): void {
@@ -989,6 +997,7 @@ export class MainScene extends Phaser.Scene {
     this.enemyHpLevel = 0;
     this.spawnInterval = this.stage.spawnInterval;
     this.spawnLevel = 0;
+    this.requiredKills = this.computeRequiredKills();
     this.gameOver = false;
     this.gameOverText.setVisible(false);
     this.gameOverHint.setY(GAME_HEIGHT / 2 + 45); // ゲームオーバー表示の位置に戻す

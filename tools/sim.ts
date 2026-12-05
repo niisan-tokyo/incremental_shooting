@@ -159,6 +159,8 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   let bossLaserTimer = 0;
   let score = 0;
   let t = 0;
+  let difficultyTime = 0; // 難易度上昇の経過時間 (秒)。ボス出現中は固定 (MainScene.updateDifficulty と一致)
+  let requiredKills = Math.ceil((st.bossIntervalSeconds * 1000 * st.spawnCount) / st.spawnInterval); // ボス出現トリガー (ステージ開始・ボス撃破時に固定)
   let cleared = false;
   let peakDps = 0;
   let totalKills = 0;
@@ -166,9 +168,11 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   let minHp = 1;
 
   while (t < MAX_TIME && !cleared) {
-    // 敵 HP と生成レート (難易度上昇)
-    const eh = st.enemyBaseHp + st.enemyHpStep * Math.floor(t / st.enemyHpStepSeconds);
-    const sl = Math.floor(t / st.spawnStepSeconds);
+    // 敵 HP と生成レート (難易度上昇)。ボス出現中は固定 (MainScene.updateDifficulty と一致)
+    if (boss === null) difficultyTime += DT;
+    const hpLevel = Math.floor(difficultyTime / st.enemyHpStepSeconds);
+    const sl = Math.floor(difficultyTime / st.spawnStepSeconds);
+    const eh = st.enemyBaseHp + st.enemyHpStep * hpLevel;
     const spawnInterval = Math.max(
       DIFFICULTY.minSpawnInterval,
       st.spawnInterval / Math.pow(1 + st.spawnRateStep, sl),
@@ -221,10 +225,9 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       }
     }
 
-    // ボス出現 (現在の生成レート × ボス間隔の想定撃破数に達したとき)
+    // ボス出現 (直前ボス以降の撃破数が固定済みの必要撃破数を上回ったとき)
     if (boss === null) {
-      const required = Math.ceil((st.bossIntervalSeconds * 1000 * st.spawnCount) / spawnInterval);
-      if (killSinceBoss >= required) {
+      if (killSinceBoss >= requiredKills) {
         bossCount += 1;
         const mult =
           bossCount === FINAL_BOSS_NUMBER
@@ -250,6 +253,8 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       if (boss[0] <= 0) {
         boss = null;
         killSinceBoss = 0;
+        // 次のボスの必要撃破数を現在の (固定) 生成レートで再固定
+        requiredKills = Math.ceil((st.bossIntervalSeconds * 1000 * st.spawnCount) / spawnInterval);
         for (let i = 0; i < BOSS.itemCount; i++) {
           totalItems += 1;
           score += SCORE_PER_ITEM;

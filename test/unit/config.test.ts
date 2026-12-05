@@ -49,18 +49,18 @@ describe('UPGRADE コスト', () => {
     expect(UPGRADE.spread.coinCost(2)).toBe(5000000);
   });
 
-  it('drone: 5 * 10^(2+p)', () => {
-    expect(UPGRADE.drone.coinCost(0)).toBe(500);
-    expect(UPGRADE.drone.coinCost(1)).toBe(5000);
-    expect(UPGRADE.drone.coinCost(2)).toBe(50000);
-    expect(UPGRADE.drone.coinCost(4)).toBe(5 * 10 ** 6);
-    expect(UPGRADE.drone.coinCost(5)).toBe(5 * 10 ** 7);
+  it('drone: 5000 * 10^p', () => {
+    expect(UPGRADE.drone.coinCost(0)).toBe(5000);
+    expect(UPGRADE.drone.coinCost(1)).toBe(50000);
+    expect(UPGRADE.drone.coinCost(2)).toBe(500000);
+    expect(UPGRADE.drone.coinCost(4)).toBe(5 * 10 ** 7);
+    expect(UPGRADE.drone.coinCost(5)).toBe(5 * 10 ** 8);
   });
 
   it('購入回数上限', () => {
     expect(UPGRADE.attackPower.maxPurchases).toBe(Infinity);
     expect(UPGRADE.hp.maxPurchases).toBe(Infinity);
-    expect(UPGRADE.attackInterval.maxPurchases).toBe(5);
+    expect(UPGRADE.attackInterval.maxPurchases).toBe(Infinity);
     expect(UPGRADE.speed.maxPurchases).toBe(10);
     expect(UPGRADE.penetrate.maxPurchases).toBe(1);
     expect(UPGRADE.itemRange.maxPurchases).toBe(5);
@@ -111,9 +111,9 @@ describe('STAGES', () => {
     expect(DIFFICULTY.bossIncomingRatio).toBe(0.9);
   });
 
-  it('ボス出現間隔はステージ別 (stage1 = 90s, stage2 = 120s)', () => {
+  it('ボス出現間隔はステージ別 (stage1 = 90s, stage2 = 100s)', () => {
     expect(STAGES.stage1.bossIntervalSeconds).toBe(90);
-    expect(STAGES.stage2.bossIntervalSeconds).toBe(120);
+    expect(STAGES.stage2.bossIntervalSeconds).toBe(100);
   });
 
   it('stage2 は stage1 より難易度が高い (基本パラメータが厳しい)', () => {

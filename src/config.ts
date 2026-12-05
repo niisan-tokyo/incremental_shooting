@@ -118,7 +118,7 @@ export const UPGRADE = {
     coinCost: (purchases: number) => 2 ** purchases, // 購入に必要なコイン数
   },
   attackInterval: {
-    maxPurchases: 5, // 購入回数上限
+    maxPurchases: Infinity, // 購入制限なし
     // 攻撃間隔レベルの初期値 = 1 + 購入回数 (最大値も +購入回数)
     coinCost: (purchases: number) => 2 ** purchases, // 購入に必要なコイン数
   },
@@ -145,7 +145,7 @@ export const UPGRADE = {
   drone: {
     maxPurchases: 5, // 購入回数上限 (ドローンの数 = 購入回数)
     // 自機に追従するドローンを 1 つずつ追加 (当たり判定なし)
-    coinCost: (purchases: number) => 5 * 10 ** (2 + purchases), // 購入に必要なコイン数
+    coinCost: (purchases: number) => 5000 * 10 ** purchases, // 購入に必要なコイン数
   },
 };
 
@@ -207,7 +207,7 @@ export const STAGES: Record<StageId, StageConfig> = {
     spawnRateStep: 0.25,
     spawnCount: 2,
     killToLeader: 3,
-    bossIntervalSeconds: 120,
+    bossIntervalSeconds: 110,
     bossHpMultiplier: 200,
     bossLaserBaseInterval: 1500,
     bossLaserMinInterval: 200,
@@ -217,9 +217,9 @@ export const STAGES: Record<StageId, StageConfig> = {
     name: 'Stage 3',
     enemyBaseHp: 8,
     enemyHpStep: 8,
-    enemyHpStepSeconds: 35,
+    enemyHpStepSeconds: 45,
     spawnInterval: 700,
-    spawnStepSeconds: 30,
+    spawnStepSeconds: 60,
     spawnRateStep: 0.3,
     spawnCount: 4,
     killToLeader: 8,

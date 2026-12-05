@@ -77,7 +77,7 @@ describe('ShopScene', () => {
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.penetrate')).toBe('コイン: 100');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.itemRange')).toBe('コイン: 100');
     expect(await getSceneText(page, 'ShopScene', 'iconCostText.spread')).toBe('コイン: 500');
-    expect(await getSceneText(page, 'ShopScene', 'iconCostText.drone')).toBe('コイン: 500');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.drone')).toBe('コイン: 5000');
   });
 
   it('パネルはホバー中のアイコンの直下に配置される (x は画面内に clamped)', async ({ page }) => {
@@ -349,16 +349,16 @@ describe('ShopScene', () => {
     expect(await getSceneState(page, 'ShopScene', (s) => (s as { coins: number }).coins)).toBe(coinsBefore);
   });
 
-  it('ドローンを 1 回購入 → コイン 500→0、バッジ 1、コスト 500→5000 (5*10^(2+1))', async ({ page }) => {
+  it('ドローンを 1 回購入 → コイン 5000→0、バッジ 1、コスト 5000→50000 (5000*10^1)', async ({ page }) => {
     await clearStorage(page);
-    await setStorage(page, { [COIN.localStorageKey]: '500' });
+    await setStorage(page, { [COIN.localStorageKey]: '5000' });
     await openShop(page);
     await hoverIcon(page, 'drone');
-    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: 500');
+    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: 5000');
     await clickPanelBuyButton(page);
     expect(await getSceneText(page, 'ShopScene', 'coinsText')).toBe('Coins: 0');
     expect(await getSceneText(page, 'ShopScene', 'badgeText.drone')).toBe('1');
-    expect(await getSceneText(page, 'ShopScene', 'iconCostText.drone')).toBe('コイン: 5000');
+    expect(await getSceneText(page, 'ShopScene', 'iconCostText.drone')).toBe('コイン: 50000');
     const saved = await page.evaluate(
       (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
       UPGRADE.localStorageKey,
@@ -368,8 +368,8 @@ describe('ShopScene', () => {
 
   it('ドローンを 5 回購入すると MAX 表示・購入不可 (6 目の購入は不可)', async ({ page }) => {
     await clearStorage(page);
-    // ドローンのコストは 5*10^(2+p) と増える (5回分の合計 5,555,550)なので十分なコインを用意
-    await setStorage(page, { [COIN.localStorageKey]: '10000000' });
+    // ドローンのコストは 5000*10^p と増える (5回分の合計 55,555,000)なので十分なコインを用意
+    await setStorage(page, { [COIN.localStorageKey]: '100000000' });
     await openShop(page);
     for (let i = 0; i < 5; i++) {
       await hoverIcon(page, 'drone');
@@ -413,7 +413,7 @@ describe('ShopScene', () => {
     expect(await getSceneText(page, 'ShopScene', 'panelDescText')).toBe(
       'ドローン: 自機に追従し、自機と同数の弾を発射',
     );
-    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: 500');
+    expect(await getSceneText(page, 'ShopScene', 'panelCostText')).toBe('必要コイン: 5000');
   });
 
   it('アップグレードアイコンをクリックするとポップアップが継続表示される (ホバー離れでも維持)', async ({
