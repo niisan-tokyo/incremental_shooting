@@ -646,14 +646,12 @@ describe('MainScene', () => {
     await startGame(page);
     await page.evaluate(() => {
       const scene = window.__game.scene.getScene('MainScene') as unknown as {
-        difficultyTime: number;
-        updateDifficulty: (delta: number) => void;
+        spawner: { updateDifficulty: (delta: number) => void };
       };
-      scene.difficultyTime = 1_260_000; // 21分 (spawnLevel = 14, 1.2^14 > 11 で下限に到達)
-      scene.updateDifficulty(16);
+      scene.spawner.updateDifficulty(1_260_000); // 21分 (spawnLevel = 14, 1.2^14 > 11 で下限に到達)
     });
     const interval = await getSceneState(page, 'MainScene', (s) =>
-      (s as { spawnInterval: number }).spawnInterval,
+      (s as { spawner: { spawnInterval: number } }).spawner.spawnInterval,
     );
     expect(interval).toBe(100);
   });

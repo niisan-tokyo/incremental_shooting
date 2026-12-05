@@ -1,66 +1,70 @@
-# AGENT.md — Incremental Shooting 作業ガイド
+# AGENT.md — Incremental Shooting Working Guide
 
-このファイルは AI エージェント・開発者向け。ファイルやコードを素早く探して変更する方法を説明する。
+This file is for AI agents and developers. It explains how to find and change things quickly.
 
-## 返答について
-指示に対し、こちらに判断を求める場合や報告を返す場合は日本語で返答してください。
-それ以外の思考過程などは最も効率の良い言語(English?)で思考してください。
+## Responses
+When asked to make a decision or to return a report, reply in Japanese.
+For other thinking (analysis, drafts), use the most efficient language (e.g. English).
 
-## 現在の仕様はどこに？
-- `docs/spec.md` — 現在の仕様の**単一情報源**。変更をする前は**必ず最初に読む**。
-- `docs/report*.md` — 変更履歴のみ。「何が変わったか」は最新のもの (report028) を読むが、**現在の仕様は常に spec.md で確認**する。
+## Where is the current spec?
+- `docs/spec.md` — the single source of truth for the current spec. **Always read it first before making changes.**
+- `docs/report*.md` — change history only. For "what changed", read the latest (report028); for "what is the current spec", always check spec.md.
 
-## ファイルマップ (何を見るために)
-| 目的 | ファイル |
+## File map (what to look for)
+| Purpose | File |
 |---|---|
-| すべての設定値 (敵 / ボス / ステージ / アップグレード定数) | `src/config.ts` |
-| メインゲームループ (プレイヤー / 敵 / ボス update、 衝突、 spawn、UI) | `src/scenes/MainScene.ts` |
-| シップ / アップグレード UI | `src/scenes/ShopScene.ts` |
-| タイトル / ステージ選択 / ロック | `src/scenes/TitleScene.ts` |
-| 敵のベースクラス (移動、当たり判定) | `src/entities/Enemy.ts` |
-| ボス (移動 / 出現) | `src/entities/Boss.ts` |
-| 弾丸 (プレイヤー) | `src/entities/Bullet.ts` |
-| レーザー (ボス / 敵) | `src/entities/Laser.ts` |
-| アイテム | `src/entities/Item.ts` |
-| ドローン | `src/entities/Drone.ts` |
-| ガンシップ | `src/entities/Gunship.ts` |
-| 大型ミサイル | `src/entities/HeavyMissile.ts` |
-| スティンガー | `src/entities/Stinger.ts` |
-| 純計算 (攻撃力、攻撃間隔、スプレッド、衝突判定) | `src/utils/GameMath.ts` |
-| コイン永続化 | `src/utils/CoinStore.ts` |
-| ステージ永続化 | `src/utils/StageStore.ts` |
-| アップグレード永続化 | `src/utils/UpgradeStore.ts` |
-| デバッグツール (resetAll など) | `src/utils/DebugTools.ts` |
-| ゲームエントリ | `src/index.ts` |
-| シミュレーション / チューニングツール | `tools/sim.ts`, `tools/stage3.ts`, `tools/tune.ts` |
-| ユニットテスト | `test/unit/` |
-| E2E テスト | `test/e2e/` |
+| All configuration values (enemy / boss / stage / upgrade constants) | `src/config.ts` |
+| Main game loop (player / enemy / boss update, collisions, UI) | `src/scenes/MainScene.ts` |
+| Shop / upgrade UI | `src/scenes/ShopScene.ts` |
+| Title / stage selection / locking | `src/scenes/TitleScene.ts` |
+| Enemy base class (movement, hitbox) | `src/entities/Enemy.ts` |
+| Boss base class (movement, callbacks) | `src/entities/Boss.ts` |
+| Boss: swarmNest | `src/entities/SwarmNest.ts` |
+| Boss: orbitalSniper | `src/entities/OrbitalSniper.ts` |
+| Boss: starSaber | `src/entities/StarSaber.ts` |
+| Bullet (player) | `src/entities/Bullet.ts` |
+| Laser (boss / enemy) | `src/entities/Laser.ts` |
+| Item | `src/entities/Item.ts` |
+| Drone | `src/entities/Drone.ts` |
+| Gunship | `src/entities/Gunship.ts` |
+| Heavy missile | `src/entities/HeavyMissile.ts` |
+| Stinger | `src/entities/Stinger.ts` |
+| Enemy spawning + difficulty scaling | `src/utils/EnemySpawner.ts` |
+| Pure math / level calculations (attack, interval, spread, collision) | `src/utils/GameMath.ts` |
+| Coin persistence | `src/utils/CoinStore.ts` |
+| Stage persistence | `src/utils/StageStore.ts` |
+| Upgrade persistence | `src/utils/UpgradeStore.ts` |
+| Debug tools (resetAll, etc.) | `src/utils/DebugTools.ts` |
+| Game entry | `src/index.ts` |
+| Simulation / tuning tools | `tools/sim.ts`, `tools/stage3.ts`, `tools/tune.ts` |
+| Unit tests | `test/unit/` |
+| E2E tests | `test/e2e/` |
 
-## 影響範囲マトリックス (X を変えたとき、どこを調べる / 変えるか)
-| 変更内容 | 確認 / 変更ファイル |
+## Impact matrix (when changing X, which files to check / change)
+| Change | Files to check / change |
 |---|---|
-| 敵 / ボス / ステージの数値 | `src/config.ts` + `test/unit/config.test.ts` |
-| 敵の移動 | `src/entities/Enemy.ts` + `MainScene.ts` (updateEnemies) |
-| ボスの攻撃 / 召喚 | `MainScene.ts` (updateBoss, fire*, spawnSummonedGunship) + `src/entities/Boss.ts` |
-| ボスの出現タイミング | `MainScene.ts` (updateBossSpawn, spawnBoss, onBossDefeated) + `config.ts` (STAGES.*.bosses) |
-| プレイヤーの発射 / レベル | `MainScene.ts` + `src/utils/GameMath.ts` + `test/unit/GameMath.test.ts` |
-| アップグレードのルール | `src/config.ts` (UPGRADE) + `src/utils/UpgradeStore.ts` + `ShopScene.ts` + `test/unit/UpgradeStore.test.ts` |
-| アイテムの効果 | `MainScene.ts` (applyItemEffect) + `src/entities/Item.ts` + `GameMath.ts` (rollItemKind) |
-| スコア / コイン | `MainScene.ts` (onEnemyDefeated, earnCoins) + `src/utils/CoinStore.ts` |
-| ステージフロー / ロック | `src/scenes/TitleScene.ts` + `src/utils/StageStore.ts` |
-| 難易度上昇 | `MainScene.ts` (updateDifficulty) + `config.ts` (STAGES.*) |
+| Enemy / boss / stage numbers | `src/config.ts` + `test/unit/config.test.ts` |
+| Enemy movement | `src/entities/Enemy.ts` + `MainScene.ts` (updateEnemies) |
+| Enemy spawning / difficulty | `src/utils/EnemySpawner.ts` + `config.ts` (STAGES.*) + `test/e2e/main.test.ts` (spawnInterval floor) |
+| Boss attacks / summons | `src/entities/SwarmNest.ts` / `OrbitalSniper.ts` / `StarSaber.ts` (update) + `src/utils/EnemySpawner.ts` (spawnStinger / spawnSummonedGunship) |
+| Boss spawn timing | `MainScene.ts` (updateBossSpawn, spawnBoss, onBossDefeated) + `config.ts` (STAGES.*.bosses) |
+| Player firing / levels | `MainScene.ts` + `src/utils/GameMath.ts` + `test/unit/GameMath.test.ts` |
+| Upgrade rules | `src/config.ts` (UPGRADE) + `src/utils/UpgradeStore.ts` + `ShopScene.ts` + `test/unit/UpgradeStore.test.ts` |
+| Item effects | `MainScene.ts` (applyItemEffect) + `src/entities/Item.ts` + `GameMath.ts` (rollItemKind) |
+| Score / coins | `MainScene.ts` (onEnemyDefeated, earnCoins) + `src/utils/CoinStore.ts` |
+| Stage flow / locking | `src/scenes/TitleScene.ts` + `src/utils/StageStore.ts` |
 
-## 検索チートシート
-- `npm run search "pattern" [dir]` — ファイル内容の再帰検索 (regex)。例: `npm run search "bossTimer" src`
-- `npm run find "src/entities/*.ts"` — グロブでファイル一覧
-- 名前が**定義**されている場所: `npm run search "^export (const|function|class|interface|type) Name"`
-- 名前が**使用**されている場所: `npm run search "Name"`
-- すべての設定値: `src/config.ts` を直接読む (1 ファイル)
-- ステージ設定: `npm run search "stage3"`
+## Search cheat sheet
+- `npm run search "pattern" [dir]` — search file contents recursively (regex). Example: `npm run search "bossTimer" src`
+- `npm run find "src/entities/*.ts"` — list files by glob
+- Find where a name is **defined**: `npm run search "^export (const|function|class|interface|type) Name"`
+- Find where a name is **used**: `npm run search "Name"`
+- All config values: read `src/config.ts` directly (single file)
+- Stage settings: `npm run search "stage3"`
 
-## 検証順
-1. `tsc --noEmit` — 型チェック (tools/ を含む)
-2. `npm run test` — ユニットテスト
-3. `npm run test:e2e` — E2E テスト (build 後実行)
+## Verification order
+1. `tsc --noEmit` — type check (includes tools/)
+2. `npm run test` — unit tests
+3. `npm run test:e2e` — E2E tests (builds first)
 4. `npm run build`
-5. `npm run sim` — 必要に応じて (全ステージシミュレーション)
+5. `npm run sim` — if needed (full stage simulation)

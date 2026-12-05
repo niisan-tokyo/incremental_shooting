@@ -53,7 +53,7 @@ describe('Stage selection', () => {
     // ランタイム状態は stage の設定から初期化される
     const fields = await getSceneState(page, 'MainScene', (s) => ({
       enemyHp: (s as { enemyHp: number }).enemyHp,
-      spawnInterval: (s as { spawnInterval: number }).spawnInterval,
+      spawnInterval: (s as { spawner: { spawnInterval: number } }).spawner.spawnInterval,
     }));
     expect(fields.enemyHp).toBe(STAGES.stage1.enemyBaseHp);
     expect(fields.spawnInterval).toBe(STAGES.stage1.spawnInterval);
@@ -68,7 +68,7 @@ describe('Stage selection', () => {
     // ランタイム状態は stage の設定から初期化される
     const fields = await getSceneState(page, 'MainScene', (s) => ({
       enemyHp: (s as { enemyHp: number }).enemyHp,
-      spawnInterval: (s as { spawnInterval: number }).spawnInterval,
+      spawnInterval: (s as { spawner: { spawnInterval: number } }).spawner.spawnInterval,
     }));
     expect(fields.enemyHp).toBe(STAGES.stage2.enemyBaseHp);
     expect(fields.spawnInterval).toBe(STAGES.stage2.spawnInterval);
@@ -116,7 +116,7 @@ describe('Stage selection', () => {
     // ランタイム状態は stage の設定から初期化される
     const fields = await getSceneState(page, 'MainScene', (s) => ({
       enemyHp: (s as { enemyHp: number }).enemyHp,
-      spawnInterval: (s as { spawnInterval: number }).spawnInterval,
+      spawnInterval: (s as { spawner: { spawnInterval: number } }).spawner.spawnInterval,
     }));
     expect(fields.enemyHp).toBe(STAGES.stage3.enemyBaseHp);
     expect(fields.spawnInterval).toBe(STAGES.stage3.spawnInterval);
