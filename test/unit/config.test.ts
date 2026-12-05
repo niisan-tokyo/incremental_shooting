@@ -99,8 +99,6 @@ describe('STAGES', () => {
     expect(s.spawnStepSeconds).toBe(90);
     expect(s.spawnRateStep).toBe(0.2);
     expect(s.spawnCount).toBe(1);
-    expect(s.bossIntervalSeconds).toBe(90);
-    expect(s.bossHpMultiplier).toBe(100);
     expect(s.bossLaserBaseInterval).toBe(2000);
     expect(s.bossLaserMinInterval).toBe(300);
   });
@@ -110,9 +108,25 @@ describe('STAGES', () => {
     expect(DIFFICULTY.bossIncomingRatio).toBe(0.9);
   });
 
-  it('ボス出現間隔はステージ別 (stage1 = 90s, stage2 = 110s)', () => {
-    expect(STAGES.stage1.bossIntervalSeconds).toBe(90);
-    expect(STAGES.stage2.bossIntervalSeconds).toBe(110);
+  it('ボスの順序リストはステージ別 (順序・出現タイミング・HP補正)', () => {
+    // stage1: スウォームネスト ×3 (最後の1体だけ HP×3)
+    expect(STAGES.stage1.bosses).toEqual([
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 90 },
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 90 },
+      { type: 'swarmNest', hpMultiplier: 3, appearSeconds: 90 },
+    ]);
+    // stage2: スウォームネスト ×2 + オービタルスナイパー ×1 (スナイパーは HP×2)
+    expect(STAGES.stage2.bosses).toEqual([
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'orbitalSniper', hpMultiplier: 2, appearSeconds: 110 },
+    ]);
+    // stage3: スウォームネスト → オービタルスナイパー → スターセイバー (セイバーは HP×1.5)
+    expect(STAGES.stage3.bosses).toEqual([
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'orbitalSniper', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'starSaber', hpMultiplier: 1.5, appearSeconds: 110 },
+    ]);
   });
 
   it('stage2 は stage1 より難易度が高い (基本パラメータが厳しい)', () => {
@@ -130,8 +144,7 @@ describe('STAGES', () => {
     expect(s2.spawnCount).toBeGreaterThan(s1.spawnCount);
     // 大型ミサイルの出現率 (高いほど難しい)
     expect(s2.spawnRates.heavyMissile).toBeGreaterThan(s1.spawnRates.heavyMissile);
-    // ボスの体力倍率・攻撃頻度
-    expect(s2.bossHpMultiplier).toBeGreaterThan(s1.bossHpMultiplier);
+    // ボスの攻撃頻度 (短ければ難しい)
     expect(s2.bossLaserBaseInterval).toBeLessThan(s1.bossLaserBaseInterval);
     expect(s2.bossLaserMinInterval).toBeLessThan(s1.bossLaserMinInterval);
   });

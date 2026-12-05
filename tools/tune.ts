@@ -27,8 +27,11 @@ function run(step: number, label: string, lo: Purchases): void {
       stinger: 100,
       gunship: 30,
     },
-    bossIntervalSeconds: 150,
-    bossHpMultiplier: 400,
+    bosses: [
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 150 },
+      { type: 'orbitalSniper', hpMultiplier: 1, appearSeconds: 150 },
+      { type: 'starSaber', hpMultiplier: 1.5, appearSeconds: 150 },
+    ],
     bossLaserBaseInterval: 1200,
     bossLaserMinInterval: 150,
   });

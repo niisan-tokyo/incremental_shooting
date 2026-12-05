@@ -1,25 +1,33 @@
 import Phaser from 'phaser';
-import { BOSS, GAME_WIDTH, GAME_HEIGHT } from '../config';
+import { BOSS, BOSS_TYPES, GAME_WIDTH, GAME_HEIGHT, type BossType } from '../config';
 import { Enemy } from './Enemy';
 
 /**
- * Boss. A very large enemy that appears after the kill count since the last boss
- * reaches the expected kills for DIFFICULTY.bossIntervalSeconds at the current spawn rate.
- * It has 5x the size and 100x the HP of a normal enemy, wanders randomly in the
- * upper half of the screen, and fires laser bullets from the left and right edges
- * toward the player.
+ * Boss. A very large enemy that appears as part of the stage's boss list.
+ * It wanders randomly in the upper half of the screen (starSaber is fixed),
+ * and its attacks / summons are driven from the scene side based on `type`.
+ *
+ * - type: ボスの種別 (swarmNest / orbitalSniper / starSaber)。
+ *   形状 (サイズ・伸長) と基本HP倍率は BOSS_TYPES[type] から取得される。
  */
 export class Boss extends Enemy {
+  type: BossType;
   targetX!: number;
   targetY!: number;
+  laserTimer = 0; // ms (レーザー発射のタイマー)
+  summonTimer = 0; // ms (スティンガー / ガンシップ召喚のタイマー)
+  burstTimer = 0; // ms (スターセイバーのレーザーバーストのタイマー)
 
-  constructor(scene: Phaser.Scene, x: number, y: number, hp: number) {
-    super(scene, x, y, hp, BOSS.sizeMultiplier, BOSS.color);
+  constructor(scene: Phaser.Scene, x: number, y: number, hp: number, type: BossType) {
+    const t = BOSS_TYPES[type];
+    super(scene, x, y, hp, t.sizeMultiplier, BOSS.color, t.scaleX, t.scaleY);
+    this.type = type;
     this.pickTarget();
   }
 
-  // 画面上部半分でランダム移動 (通常の追走ではなくターゲットをランダムに移動する)
+  // 画面上部半分でランダム移動。starSaber は固定 (移動しない)。
   move(delta: number, _playerX: number, _playerY: number): void {
+    if (this.type === 'starSaber') return;
     const angle = Phaser.Math.Angle.Between(this.x, this.y, this.targetX, this.targetY);
     const speed = BOSS.speed * (delta / 1000);
     this.setPosition(

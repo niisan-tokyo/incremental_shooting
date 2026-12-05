@@ -658,33 +658,16 @@ describe('MainScene', () => {
     expect(interval).toBe(100);
   });
 
-  // 現在の生成レート × ボス間隔 (bossIntervalSeconds) による想定撃破数をシーン内から算出
-  const getRequiredBossKills = (page: Page) => {
-    return getSceneState(page, 'MainScene', (s) => {
-      const scene = s as {
-        stage: { bossIntervalSeconds: number; spawnCount: number };
-        spawnInterval: number;
-      };
-      return Math.ceil((scene.stage.bossIntervalSeconds * 1000 * scene.stage.spawnCount) / scene.spawnInterval);
-    });
-  };
-
-  it('ボス出現は killCountSinceBoss が 現在の生成レート × ボス間隔の想定撃破数に達したときに発生', async ({
-    page,
-  }) => {
+  it('ボス出現は時間ベースで、bossTimer が 0 になったときに発生', async ({ page }) => {
     await clearStorage(page);
     await startGame(page);
-    const required = await getRequiredBossKills(page);
-    await page.evaluate((v: number) => {
-      const scene = window.__game.scene.getScene('MainScene') as unknown as { killCountSinceBoss: number };
-      scene.killCountSinceBoss = v;
-    }, required - 1);
-    await sleep(100);
+    // 初期状態: ボス未出現
     expect(await getSceneState(page, 'MainScene', (s) => !(s as { boss: unknown }).boss)).toBe(true);
-    await page.evaluate((v: number) => {
-      const scene = window.__game.scene.getScene('MainScene') as unknown as { killCountSinceBoss: number };
-      scene.killCountSinceBoss = v;
-    }, required);
+    // bossTimer を 0 に設定 → 次の更新でボス出現
+    await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as { bossTimer: number };
+      scene.bossTimer = 0;
+    });
     await sleep(100);
     expect(await getSceneState(page, 'MainScene', (s) => !!(s as { boss: unknown }).boss)).toBe(true);
   });
@@ -692,12 +675,16 @@ describe('MainScene', () => {
   it('ボス出現直前に「Boss incoming!」を予告表示し、ボス出現時に隠す', async ({ page }) => {
     await clearStorage(page);
     await startGame(page);
-    const required = await getRequiredBossKills(page);
-    // 90% 超 (95% を用いる) → 予告表示がトリガーされる
-    await page.evaluate((v: number) => {
-      const scene = window.__game.scene.getScene('MainScene') as unknown as { killCountSinceBoss: number };
-      scene.killCountSinceBoss = v;
-    }, Math.floor(required * 0.95));
+    // ボス出現まで 90% (bossIncomingRatio) に近づいたとき (残り時間は 1 - bossIncomingRatio = 10% 以下) → 予告表示がトリガーされる
+    await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        bossTimer: number;
+        bossIndex: number;
+        stage: { bosses: { appearSeconds: number }[] };
+      };
+      const appearMs = scene.stage.bosses[scene.bossIndex].appearSeconds * 1000;
+      scene.bossTimer = appearMs * (1 - 0.9);
+    });
     await sleep(100);
     expect(
       await getSceneState(page, 'MainScene', (s) =>
@@ -705,11 +692,11 @@ describe('MainScene', () => {
       ),
     ).toBe(true);
     expect(await getSceneState(page, 'MainScene', (s) => !(s as { boss: unknown }).boss)).toBe(true);
-    // 100% に達するとボス出現し、予告は隠れる
-    await page.evaluate((v: number) => {
-      const scene = window.__game.scene.getScene('MainScene') as unknown as { killCountSinceBoss: number };
-      scene.killCountSinceBoss = v;
-    }, required);
+    // bossTimer が 0 になるとボス出現し、予告は隠れる
+    await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as { bossTimer: number };
+      scene.bossTimer = 0;
+    });
     await sleep(100);
     expect(
       await getSceneState(page, 'MainScene', (s) =>

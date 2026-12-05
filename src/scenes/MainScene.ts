@@ -11,7 +11,7 @@ import {
   GUNSHIP,
   ITEM,
   BOSS,
-  FINAL_BOSS_NUMBER,
+  BOSS_TYPES,
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
   FLASH,
@@ -102,16 +102,14 @@ export class MainScene extends Phaser.Scene {
   private gameOver = false;
   private lastShotTime = 0;
   private spawnTimer = 0;
-  private bossLaserTimer = 0;
   private difficultyTime = 0; // 開始(再開始)からの経過時間 (ms)
   private stage: StageConfig = STAGES.stage1; // 現在のステージ設定
   private enemyHp = STAGES.stage1.enemyBaseHp; // 新規生成敵のHP (命中数)
   private enemyHpLevel = 0;
   private spawnInterval = STAGES.stage1.spawnInterval; // 現在の生成間隔 (ms)
   private spawnLevel = 0;
-  private killCountSinceBoss = 0; // 直前のボス撃破以降の通常敵撃破回数 (ボス出現のトリガー)
-  private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
-  private requiredKills = 0; // ボス出現に必要な通常敵撃破回数 (ステージ開始・ボス撃破時に現在の生成レートで固定)
+  private bossIndex = 0; // 次に出るボスのインデックス (stage.bosses 配列)
+  private bossTimer = 0; // 次に出るボスまでの時間 (ms)
   private autoFire = false; // 自動発射 (常に攻撃ボタンを押している状態。クリック/スペース中なら無効)
 
   constructor() {
@@ -278,7 +276,7 @@ export class MainScene extends Phaser.Scene {
     this.updateFiring();
     this.handleCollisions();
     this.updateSpawning(delta);
-    this.updateBossSpawn();
+    this.updateBossSpawn(delta);
     this.updateStars(delta);
   }
 
@@ -567,20 +565,22 @@ export class MainScene extends Phaser.Scene {
   }
 
   private spawnBoss(): void {
-    this.bossCount += 1;
-    this.killCountSinceBoss = 0;
+    const bossConfig = this.stage.bosses[this.bossIndex];
+    this.bossIndex += 1;
+    this.bossTimer = 0;
     this.hideBossIncomingText();
-    const r = ENEMY_BASE_RADIUS * BOSS.sizeMultiplier;
-    const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
-    const y = GAME_HEIGHT / 4; // 画面上部半分の中央から出現
-    const hpMultiplier =
-      this.bossCount === FINAL_BOSS_NUMBER
-        ? this.stage.bossHpMultiplier * BOSS.finalHpMultiplier
-        : this.stage.bossHpMultiplier;
-    const boss = new Boss(this, x, y, this.enemyHp * hpMultiplier);
+    const t = BOSS_TYPES[bossConfig.type];
+    const r = enemyRadius(t.sizeMultiplier, t.scaleX, t.scaleY);
+    // starSaber は画面上半分の中央に固定。それ以外は画面上部半分の中央から出現
+    const x =
+      bossConfig.type === 'starSaber'
+        ? GAME_WIDTH / 2
+        : Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
+    const y = GAME_HEIGHT / 4;
+    const hp = this.enemyHp * t.hpMultiplier * bossConfig.hpMultiplier;
+    const boss = new Boss(this, x, y, hp, bossConfig.type);
     this.enemies.add(boss, true);
     this.boss = boss;
-    this.bossLaserTimer = 0;
     this.bossHpBarBg.setVisible(true);
     this.bossHpBarFill.setVisible(true);
     this.updateBossHpBar();
@@ -589,12 +589,60 @@ export class MainScene extends Phaser.Scene {
 
   private updateBoss(delta: number): void {
     if (!this.boss) return;
-    // ボスの移動は Boss.move で、ここではレーザー発射とHPバーの更新を行う
-    this.bossLaserTimer += delta;
-    if (this.bossLaserTimer >= this.getBossLaserInterval()) {
-      this.bossLaserTimer = 0;
-      this.fireBossLaser();
+    const boss = this.boss;
+
+    switch (boss.type) {
+      case 'swarmNest': {
+        boss.laserTimer += delta;
+        if (boss.laserTimer >= this.getSwarmNestLaserInterval()) {
+          boss.laserTimer = 0;
+          this.fireSwarmNestLaser(boss);
+        }
+        break;
+      }
+      case 'orbitalSniper': {
+        const t = BOSS_TYPES.orbitalSniper;
+        boss.laserTimer += delta;
+        if (boss.laserTimer >= t.laserInterval) {
+          boss.laserTimer = 0;
+          this.fireOrbitalSniperLaser(boss);
+        }
+        boss.summonTimer += delta;
+        if (boss.summonTimer >= t.stingerSummonInterval) {
+          boss.summonTimer = 0;
+          for (let i = 0; i < this.getSummonCount(boss, t.stingerSummonMinCount, t.stingerSummonMaxCount); i++) {
+            this.spawnStinger();
+          }
+        }
+        break;
+      }
+      case 'starSaber': {
+        const t = BOSS_TYPES.starSaber;
+        boss.burstTimer += delta;
+        // バースト中は直下へ連射
+        if (boss.burstTimer < t.laserBurstDuration) {
+          boss.laserTimer += delta;
+          if (boss.laserTimer >= t.laserIntervalDuringBurst) {
+            boss.laserTimer = 0;
+            this.fireStarSaberLaser(boss);
+          }
+        }
+        // サイクル終了でリセット
+        if (boss.burstTimer >= t.laserBurstInterval) {
+          boss.burstTimer = 0;
+          boss.laserTimer = 0;
+        }
+        boss.summonTimer += delta;
+        if (boss.summonTimer >= t.gunshipSummonInterval) {
+          boss.summonTimer = 0;
+          for (let i = 0; i < this.getSummonCount(boss, t.gunshipSummonMinCount, t.gunshipSummonMaxCount); i++) {
+            this.spawnSummonedGunship();
+          }
+        }
+        break;
+      }
     }
+
     this.updateBossHpBar();
   }
 
@@ -621,19 +669,41 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
-  private getBossLaserInterval(): number {
+  private getSwarmNestLaserInterval(): number {
     if (!this.boss) return this.stage.bossLaserBaseInterval;
     const ratio = this.boss.hp / this.boss.maxHp;
     return Math.max(this.stage.bossLaserMinInterval, this.stage.bossLaserBaseInterval * ratio);
   }
 
-  private fireBossLaser(): void {
-    const boss = this.boss;
-    if (!boss) return;
+  private fireSwarmNestLaser(boss: Boss): void {
     // ボスの描画範囲の端 (左右) から自機の位置に向けてレーザー弾を発射 (発射時の敵HPがダメージ)
     const damage = this.enemyHp;
     this.spawnLaser(boss.x - boss.radius, boss.y, damage);
     this.spawnLaser(boss.x + boss.radius, boss.y, damage);
+  }
+
+  private fireOrbitalSniperLaser(boss: Boss): void {
+    // 先端 1 か所 (下端) から自機の位置に向けて 1.5 倍速のレーザーを発射 (一定間隔・HP非依存)
+    const t = BOSS_TYPES.orbitalSniper;
+    const damage = this.enemyHp;
+    const angle = Phaser.Math.Angle.Between(boss.x, boss.y + boss.radius, this.player.x, this.player.y);
+    const speed = BOSS.laserSpeed * t.laserSpeedMultiplier;
+    const laser = new Laser(
+      this,
+      boss.x,
+      boss.y + boss.radius,
+      Math.cos(angle) * speed,
+      Math.sin(angle) * speed,
+      damage,
+    );
+    this.lasers.add(laser, true);
+  }
+
+  private fireStarSaberLaser(boss: Boss): void {
+    // 両端から直下に向けてレーザーを発射 (バースト中の連射)
+    const damage = this.enemyHp;
+    this.spawnLaserDown(boss.x - boss.radius, boss.y, damage);
+    this.spawnLaserDown(boss.x + boss.radius, boss.y, damage);
   }
 
   private spawnLaser(x: number, y: number, damage: number): void {
@@ -647,6 +717,35 @@ export class MainScene extends Phaser.Scene {
       damage,
     );
     this.lasers.add(laser, true);
+  }
+
+  private spawnLaserDown(x: number, y: number, damage: number): void {
+    // 直下に向かってレーザーを発射
+    const laser = new Laser(this, x, y, 0, BOSS.laserSpeed, damage);
+    this.lasers.add(laser, true);
+  }
+
+  // HP 減少分に応じて召喚数を計算する (min + (max-min) * (1 - hpRatio))
+  private getSummonCount(boss: Boss, minCount: number, maxCount: number): number {
+    const hpRatio = Math.max(0, boss.hp / boss.maxHp);
+    return Math.round(minCount + (maxCount - minCount) * (1 - hpRatio));
+  }
+
+  private spawnSummonedGunship(): void {
+    // ガンシップ召喚は画面左右の端からのみ出現する (上端は使わない)
+    const size = GUNSHIP.sizeMultiplier;
+    const hp = this.enemyHp * GUNSHIP.hpMultiplier;
+    const speed = ENEMY.speed * GUNSHIP.speedMultiplier;
+    const scaleX = size * GUNSHIP.stretchMultiplier;
+    const scaleY = size;
+    const r = enemyRadius(1, scaleX, scaleY);
+    const side = Phaser.Math.Between(0, 1);
+    const y = Phaser.Math.Between(r, GAME_HEIGHT / 2 - r);
+    const gunship =
+      side === 0
+        ? new Gunship(this, -r, y, hp, speed, 0)
+        : new Gunship(this, GAME_WIDTH + r, y, hp, -speed, 0);
+    this.enemies.add(gunship, true);
   }
 
   private updateLasers(delta: number): void {
@@ -796,10 +895,6 @@ export class MainScene extends Phaser.Scene {
     if (enemy instanceof Boss) {
       this.onBossDefeated(enemy);
     } else {
-      // ボス出現のトリガーは通常敵 (ボス以外) の撃破で溜まる
-      if (!this.boss) {
-        this.killCountSinceBoss += 1;
-      }
       for (let i = 0; i < enemy.itemCount; i++) {
         this.dropItem(enemy.x, enemy.y);
       }
@@ -808,16 +903,16 @@ export class MainScene extends Phaser.Scene {
 
   private onBossDefeated(boss: Boss): void {
     this.boss = null;
-    this.killCountSinceBoss = 0;
-    this.requiredKills = this.computeRequiredKills();
     this.hideBossIncomingText();
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
-    if (this.bossCount === FINAL_BOSS_NUMBER) {
+    if (this.bossIndex >= this.stage.bosses.length) {
       // 最終ボス撃破 → ゲームクリア (ゲームオーバーと同じ扱いで終了)
       this.endGameClear();
       return;
     }
+    // 次ボス: 出現まで appearSeconds の時間をリセットする
+    this.bossTimer = this.stage.bosses[this.bossIndex].appearSeconds * 1000;
     this.dropBossItems(boss.x, boss.y);
   }
 
@@ -928,22 +1023,20 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
-  private updateBossSpawn(): void {
+  private updateBossSpawn(delta: number): void {
     if (this.boss) return;
-    if (this.killCountSinceBoss >= this.requiredKills) {
+    if (this.bossIndex >= this.stage.bosses.length) return; // このステージのボスはすべて出現済み
+    this.bossTimer -= delta;
+    if (this.bossTimer <= 0) {
       this.spawnBoss();
-    } else if (!this.bossIncomingShown && this.killCountSinceBoss >= this.requiredKills * DIFFICULTY.bossIncomingRatio) {
+    } else if (
+      !this.bossIncomingShown &&
+      // ボスが出現まで 90% (bossIncomingRatio) 近づいたとき (残り時間は 1 - bossIncomingRatio)
+      this.bossTimer <= this.stage.bosses[this.bossIndex].appearSeconds * 1000 * (1 - DIFFICULTY.bossIncomingRatio)
+    ) {
       this.bossIncomingShown = true;
       this.bossIncomingText.setVisible(true);
     }
-  }
-
-  // ボス出現に必要な通常敵撃破数を、現在の生成レート (spawnCount / spawnInterval) による
-  // bossIntervalSeconds 間の想定撃破数として計算する。
-  // ボス出現後は生成頻度が上昇するため、ステージ開始・ボス撃破時点で固定して用いる。
-  // (常に現在レートで再計算すると必要数が増え続け、ボスの出現が大幅に遅延する)
-  private computeRequiredKills(): number {
-    return Math.ceil((this.stage.bossIntervalSeconds * 1000 * this.stage.spawnCount) / this.spawnInterval);
   }
 
   private hideBossIncomingText(): void {
@@ -1060,21 +1153,19 @@ export class MainScene extends Phaser.Scene {
       drone.y = PLAYER.spawnY;
     }
     this.boss = null;
-    this.bossLaserTimer = 0;
     this.bossHpBarBg.setVisible(false);
     this.bossHpBarFill.setVisible(false);
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
     this.lastShotTime = 0;
     this.spawnTimer = 0;
-    this.killCountSinceBoss = 0;
     this.hideBossIncomingText();
-    this.bossCount = 0;
+    this.bossIndex = 0;
+    this.bossTimer = this.stage.bosses[0].appearSeconds * 1000;
     this.difficultyTime = 0;
     this.enemyHp = this.stage.enemyBaseHp;
     this.enemyHpLevel = 0;
     this.spawnInterval = this.stage.spawnInterval;
     this.spawnLevel = 0;
-    this.requiredKills = this.computeRequiredKills();
     this.gameOver = false;
     this.gameOverText.setVisible(false);
     this.gameOverHint.setY(GAME_HEIGHT / 2 + 45); // ゲームオーバー表示の位置に戻す

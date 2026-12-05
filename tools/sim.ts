@@ -17,6 +17,7 @@ import {
   STAGES,
   DIFFICULTY,
   BOSS,
+  BOSS_TYPES,
   HEAVY_MISSILE,
   STINGER,
   GUNSHIP,
@@ -25,8 +26,8 @@ import {
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
   COIN,
-  FINAL_BOSS_NUMBER,
   type StageId,
+  type BossType,
 } from '../src/config';
 import {
   getAttackPower,
@@ -154,15 +155,21 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   };
   const hpGain = getHpGain(hpPurchases);
 
-  let killSinceBoss = 0;
   let itemAccumulator = 0; // 撃破敵から得られるアイテムの累積量 (1 個ごとに適用)
-  let bossCount = 0;
-  let boss: [number, number] | null = null; // [現在の HP, 最大 HP]
-  let bossLaserTimer = 0;
+  let bossIndex = 0; // 次に出るボスのインデックス (st.bosses 配列)
+  let bossTimer = st.bosses[0].appearSeconds * 1000; // 次に出るボスまでの時間 (ms)
+  let boss:
+    | {
+        type: BossType;
+        hp: number;
+        maxHp: number;
+        laserTimer: number; // ms
+        burstTimer: number; // ms
+      }
+    | null = null;
   let score = 0;
   let t = 0;
   let difficultyTime = 0; // 難易度上昇の経過時間 (秒)。ボス出現中は固定 (MainScene.updateDifficulty と一致)
-  let requiredKills = Math.ceil((st.bossIntervalSeconds * 1000 * st.spawnCount) / st.spawnInterval); // ボス出現トリガー (ステージ開始・ボス撃破時に固定)
   let cleared = false;
   let peakDps = 0;
   let totalKills = 0;
@@ -214,12 +221,46 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       fStinger * STINGER.itemCount +
       fGunship * GUNSHIP.itemCount;
 
-    // ボスへの DPS: 貫通ありは通常敵処理後の残り、貫通なしは NO_PEN_GAP 倍
+    // 召喚敵 (ボスの召喚を安定レートに近似。数々はボスの HP 減少分に応じて 最小〜最大の間で変動)
+    // 注: 召喚敵自身が発射する laser のダメージはシミュレーションに含めていない (将来拡張)
+    let summonRate = 0; // 召喚敵/秒
+    let summonHp = 0; // 召喚敵 1 体の HP
+    let summonScoreBase = 0; // 召喚敵 1体のスコア基準値
+    let summonItems = 0; // 召喚敵 1体のアイテム数
+    if (boss !== null) {
+      const hpRatio = boss.hp / boss.maxHp;
+      if (boss.type === 'orbitalSniper') {
+        const t = BOSS_TYPES.orbitalSniper;
+        const count = Math.round(
+          t.stingerSummonMinCount + (t.stingerSummonMaxCount - t.stingerSummonMinCount) * (1 - hpRatio),
+        );
+        summonRate = count / (t.stingerSummonInterval / 1000);
+        summonHp = eh * STINGER.hpMultiplier;
+        summonScoreBase = summonHp * STINGER.scoreMultiplier;
+        summonItems = STINGER.itemCount;
+      } else if (boss.type === 'starSaber') {
+        const t = BOSS_TYPES.starSaber;
+        const count = Math.round(
+          t.gunshipSummonMinCount + (t.gunshipSummonMaxCount - t.gunshipSummonMinCount) * (1 - hpRatio),
+        );
+        summonRate = count / (t.gunshipSummonInterval / 1000);
+        summonHp = eh * GUNSHIP.hpMultiplier;
+        summonScoreBase = summonHp;
+        summonItems = GUNSHIP.itemCount;
+      }
+    }
+
+    // 敵の総数 (通常 + 召喚) と加重平均 HP
+    const totalRate = spawnRate + summonRate;
+    const totalHpLoad = spawnRate * avgHp + summonRate * summonHp;
+    const effectiveAvgHp = totalRate > 0 ? totalHpLoad / totalRate : avgHp;
+
+    // ボスへの DPS: 貫通ありは通常敵(召喚含む)処理後の残り、貫通なしは NO_PEN_GAP 倍
     let dpsBoss = 0;
     let dpsRegular: number;
     if (boss !== null) {
       if (penetrate) {
-        dpsBoss = Math.max(0, dps - spawnRate * avgHp);
+        dpsBoss = Math.max(0, dps - totalRate * effectiveAvgHp);
         dpsRegular = Math.max(0, dps - dpsBoss);
       } else {
         dpsBoss = dps * NO_PEN_GAP;
@@ -229,20 +270,23 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       dpsRegular = dps;
     }
 
-    // 通常敵の撃破
-    const killRate = dpsRegular > 0 ? Math.min(dpsRegular / avgHp, spawnRate) : 0;
+    // 通常敵 (召喚敵含む) の撃破
+    const killRate = dpsRegular > 0 ? Math.min(dpsRegular / effectiveAvgHp, totalRate) : 0;
     const kills = killRate * DT;
-    score += kills * avgScoreBase * SCORE_PER_HIT;
-    if (boss === null) killSinceBoss += kills;
+    const combinedScoreBase =
+      totalRate > 0 ? (spawnRate * avgScoreBase + summonRate * summonScoreBase) / totalRate : avgScoreBase;
+    const combinedItemsPerKill =
+      totalRate > 0 ? (spawnRate * avgItemsPerKill + summonRate * summonItems) / totalRate : avgItemsPerKill;
+    score += kills * combinedScoreBase * SCORE_PER_HIT;
     totalKills += kills;
 
-    // 撃破しきれない通常敵がプレイヤーに接触 (回避分を差し引く)
+    // 撃破しきれない通常敵 (召喚敵含む) がプレイヤーに接触 (回避分を差し引く)
     // excess は「体/秒」なのでステップ分 (DT) を掛ける
-    const excess = Math.max(0, spawnRate - killRate);
-    s.hp -= excess * HIT_FRAC * avgHp * DT;
+    const excess = Math.max(0, totalRate - killRate);
+    s.hp -= excess * HIT_FRAC * effectiveAvgHp * DT;
 
     // 撃破敵からのアイテムドロップ (出現構成比率で加重)
-    itemAccumulator += kills * avgItemsPerKill;
+    itemAccumulator += kills * combinedItemsPerKill;
     while (itemAccumulator >= 1) {
       itemAccumulator -= 1;
       totalItems += 1;
@@ -250,42 +294,63 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       applyItem(rollItemKind(rng() * 100), s, hpGain);
     }
 
-    // ボス出現 (直前ボス以降の撃破数が固定済みの必要撃破数を上回ったとき)
-    if (boss === null) {
-      if (killSinceBoss >= requiredKills) {
-        bossCount += 1;
-        const mult =
-          bossCount === FINAL_BOSS_NUMBER
-            ? st.bossHpMultiplier * BOSS.finalHpMultiplier
-            : st.bossHpMultiplier;
-        boss = [eh * mult, eh * mult];
-        killSinceBoss = 0;
+    // ボス出現 (時間ベース: bossTimer が 0 以下になったとき)
+    if (boss === null && bossIndex < st.bosses.length) {
+      bossTimer -= DT * 1000;
+      if (bossTimer <= 0) {
+        const bossConfig = st.bosses[bossIndex];
+        const t = BOSS_TYPES[bossConfig.type];
+        const hp = eh * t.hpMultiplier * bossConfig.hpMultiplier;
+        boss = { type: bossConfig.type, hp, maxHp: hp, laserTimer: 0, burstTimer: 0 };
+        bossIndex += 1;
+        bossTimer = 0;
       }
     }
 
     // ボスとの戦い
     if (boss !== null) {
-      boss[0] -= dpsBoss * DT;
-      bossLaserTimer += DT * 1000;
-      const interval = Math.max(
-        st.bossLaserMinInterval,
-        st.bossLaserBaseInterval * (boss[0] / boss[1]),
-      );
-      if (bossLaserTimer >= interval) {
-        bossLaserTimer = 0;
-        s.hp -= LASER_HIT_FRAC * eh;
+      boss.hp -= dpsBoss * DT;
+      if (boss.type === 'swarmNest') {
+        boss.laserTimer += DT * 1000;
+        const interval = Math.max(
+          st.bossLaserMinInterval,
+          st.bossLaserBaseInterval * (boss.hp / boss.maxHp),
+        );
+        if (boss.laserTimer >= interval) {
+          boss.laserTimer = 0;
+          s.hp -= LASER_HIT_FRAC * eh;
+        }
+      } else if (boss.type === 'orbitalSniper') {
+        boss.laserTimer += DT * 1000;
+        if (boss.laserTimer >= BOSS_TYPES.orbitalSniper.laserInterval) {
+          boss.laserTimer = 0;
+          s.hp -= LASER_HIT_FRAC * eh;
+        }
+      } else if (boss.type === 'starSaber') {
+        const t = BOSS_TYPES.starSaber;
+        boss.burstTimer += DT * 1000;
+        if (boss.burstTimer < t.laserBurstDuration) {
+          boss.laserTimer += DT * 1000;
+          if (boss.laserTimer >= t.laserIntervalDuringBurst) {
+            boss.laserTimer = 0;
+            s.hp -= LASER_HIT_FRAC * eh;
+          }
+        }
+        if (boss.burstTimer >= t.laserBurstInterval) {
+          boss.burstTimer = 0;
+          boss.laserTimer = 0;
+        }
       }
-      if (boss[0] <= 0) {
+      if (boss.hp <= 0) {
         boss = null;
-        killSinceBoss = 0;
-        // 次のボスの必要撃破数を現在の (固定) 生成レートで再固定
-        requiredKills = Math.ceil((st.bossIntervalSeconds * 1000 * st.spawnCount) / spawnInterval);
+        // 次のボス: 出現までの時間を設定値の appearSeconds でリセット
+        bossTimer = bossIndex < st.bosses.length ? st.bosses[bossIndex].appearSeconds * 1000 : 0;
         for (let i = 0; i < BOSS.itemCount; i++) {
           totalItems += 1;
           score += SCORE_PER_ITEM;
           applyItem(rollItemKind(rng() * 100), s, hpGain);
         }
-        if (bossCount === FINAL_BOSS_NUMBER) {
+        if (bossIndex >= st.bosses.length) {
           cleared = true;
           break;
         }

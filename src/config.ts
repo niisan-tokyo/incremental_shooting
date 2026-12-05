@@ -74,23 +74,96 @@ export const GUNSHIP = {
   itemCount: 2, // 撃破時のアイテム数
   laserInterval: 250, // ms (ボスと同じレーザー発射間隔)
 };
-export const FINAL_BOSS_NUMBER = 3; // 最終ボスの出現回数 (このボスを撃破するとゲームクリア)
+// ボスの種別。各ステージで `bosses` 配列の順序に出現する。
+export type BossType = 'swarmNest' | 'orbitalSniper' | 'starSaber';
 
+// ボスの共通設定 (種別ごとにない共通の値)
 export const BOSS = {
-  sizeMultiplier: 5, // 通常敵の5倍のサイズ
-  hpMultiplier: 100, // 通常敵の100倍のHP
-  finalHpMultiplier: 2, // 最終ボスのHPは通常ボスのN倍
   speed: 80, // px / sec (画面上部半分でランダム移動)
-  color: 0xff2288, // ボスの色 (通常敵・リーダーとの区別)
+  color: 0xff2288, // ボスの色 (通常敵との区別)
   laserSpeed: 300, // px / sec (レーザー弾の速度)
   laserRadius: 6, // px (レーザー弾の半径)
   laserColor: 0xff0066, // レーザー弾の色
-  laserBaseInterval: 2000, // ms (HP最大時の発射間隔)
-  laserMinInterval: 300, // ms (発射間隔の下限)
   itemCount: 20, // 撃破時に出現するアイテム数
   itemSpread: 25, // px (アイテム出現の散布半径)
   itemVx: 100, // px / sec (撃破時アイテムのランダム横方向速度の上限)
 };
+
+// ボスの種別ごとの設定。HP倍率・サイズ・形状は種別ごとに固定。
+// オービタルスナイパー / スターセイバーは laser / 召喚のパラメータもここに集約する。
+export interface BossTypeConfig {
+  hpMultiplier: number; // 基本HP倍率 (通常敵に対する)
+  sizeMultiplier: number; // 通常敵のサイズ倍率
+  scaleX: number; // 描画形状の X 軸倍率
+  scaleY: number; // 描画形状の Y 軸倍率
+}
+
+export interface SwarmNestConfig extends BossTypeConfig {}
+
+export interface OrbitalSniperConfig extends BossTypeConfig {
+  laserInterval: number; // ms (レーザー発射間隔。一定。HP非依存)
+  laserSpeedMultiplier: number; // レーザー速度倍率 (BOSS.laserSpeed に対する)
+  stingerSummonInterval: number; // ms (スティンガー召喚間隔)
+  stingerSummonMinCount: number; // スティンガー同時召喚数の下限
+  stingerSummonMaxCount: number; // スティンガー同時召喚数の上限
+}
+
+export interface StarSaberConfig extends BossTypeConfig {
+  laserBurstInterval: number; // ms (レーザーバーストサイクル間隔)
+  laserBurstDuration: number; // ms (レーザーバーストの継続時間)
+  laserIntervalDuringBurst: number; // ms (バースト中のレーザー発射間隔)
+  gunshipSummonInterval: number; // ms (ガンシップ召喚間隔)
+  gunshipSummonMinCount: number; // ガンシップ同時召喚数の下限
+  gunshipSummonMaxCount: number; // ガンシップ同時召喚数の上限
+}
+
+export const BOSS_TYPES: {
+  swarmNest: SwarmNestConfig;
+  orbitalSniper: OrbitalSniperConfig;
+  starSaber: StarSaberConfig;
+} = {
+  // ミサイル発射艦-スウォームネスト (既存ボス)。両端から弾を発射し、HP低下とともに間隔が短縮される。
+  swarmNest: {
+    hpMultiplier: 100,
+    sizeMultiplier: 5,
+    scaleX: 1,
+    scaleY: 1,
+  },
+  // 強襲船団司令船-オービタルスナイパー。既存ボスの幅の 1/2 の細長い形状。
+  // 先端 1 か所から通常ボスの 1.5 倍速の弾を一定間隔で射撃。
+  orbitalSniper: {
+    hpMultiplier: 75,
+    sizeMultiplier: 5,
+    scaleX: 0.5,
+    scaleY: 1,
+    laserInterval: 1000,
+    laserSpeedMultiplier: 1.5,
+    stingerSummonInterval: 10000,
+    stingerSummonMinCount: 1,
+    stingerSummonMaxCount: 8,
+  },
+  // 拠点防衛要塞-スターセイバー。既存ボスの幅の 2 倍の横長の形状。
+  // 画面上半分の中央に固定。両端から直下に向けて 2 秒ほど連射 (バースト)。
+  starSaber: {
+    hpMultiplier: 250,
+    sizeMultiplier: 5,
+    scaleX: 2,
+    scaleY: 1,
+    laserBurstInterval: 10000,
+    laserBurstDuration: 2000,
+    laserIntervalDuringBurst: 100,
+    gunshipSummonInterval: 15000,
+    gunshipSummonMinCount: 1,
+    gunshipSummonMaxCount: 4,
+  },
+};
+
+// ステージ内の 1 個のボスの設定 (順序リストの 1 要素)。
+export interface BossConfig {
+  type: BossType; // 出現するボスの種別
+  hpMultiplier: number; // HP補正倍率 (ボス個体単位。1 = 補正なし)
+  appearSeconds: number; // 出現までの時間 (秒)。前ボス撃破後、またはステージ開始からの遅延
+}
 
 export const ITEM = {
   popUpSpeed: 50, // px / sec (出現時、わずかに上方へ移動する初期速度)
@@ -202,10 +275,9 @@ export interface StageConfig {
     stinger: number; // スティンガーの出現率 (1000分率)
     gunship: number; // ガンシップの出現率 (1000分率)
   }; // 各敵の出現率 (1000分率)。合計は 1000。ミサイル以外の敵が出現しなかった場合はミサイルを出現させる
-  bossIntervalSeconds: number; // ボス出現の間隔 (秒)。ボス出現に必要な撃破数は現在の生成レートに比例して算出される
-  bossHpMultiplier: number; // ボスの体力倍率 (通常敵に対する)
-  bossLaserBaseInterval: number; // ボスの攻撃頻度 (HP最大時の発射間隔, ms)
-  bossLaserMinInterval: number; // ボスの攻撃頻度 (発射間隔の下限, ms)
+  bosses: BossConfig[]; // 出現するボスの順序リスト。ボスの数はこの長さと同じ。最後に撃破されたボスがゲームクリアのトリガー
+  bossLaserBaseInterval: number; // スウォームネストの攻撃頻度 (HP最大時の発射間隔, ms)
+  bossLaserMinInterval: number; // スウォームネストの攻撃頻度 (発射間隔の下限, ms)
 }
 
 export type StageId = 'stage1' | 'stage2' | 'stage3';
@@ -229,8 +301,11 @@ export const STAGES: Record<StageId, StageConfig> = {
       stinger: 0,
       gunship: 0,
     },
-    bossIntervalSeconds: 90,
-    bossHpMultiplier: 100,
+    bosses: [
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 90 },
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 90 },
+      { type: 'swarmNest', hpMultiplier: 3, appearSeconds: 90 },
+    ],
     bossLaserBaseInterval: 2000,
     bossLaserMinInterval: 300,
   },
@@ -251,8 +326,11 @@ export const STAGES: Record<StageId, StageConfig> = {
       stinger: 0,
       gunship: 0,
     },
-    bossIntervalSeconds: 110,
-    bossHpMultiplier: 200,
+    bosses: [
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'orbitalSniper', hpMultiplier: 2, appearSeconds: 110 },
+    ],
     bossLaserBaseInterval: 1500,
     bossLaserMinInterval: 200,
   },
@@ -273,8 +351,11 @@ export const STAGES: Record<StageId, StageConfig> = {
       stinger: 100,
       gunship: 30,
     },
-    bossIntervalSeconds: 110,
-    bossHpMultiplier: 400,
+    bosses: [
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'orbitalSniper', hpMultiplier: 1, appearSeconds: 110 },
+      { type: 'starSaber', hpMultiplier: 1.5, appearSeconds: 110 },
+    ],
     bossLaserBaseInterval: 1000,
     bossLaserMinInterval: 100,
   },
