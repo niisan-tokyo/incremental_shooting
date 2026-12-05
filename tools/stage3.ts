@@ -112,6 +112,20 @@ const scenarios: { label: string; budget: number; purchases: Purchases }[] = [
       itemRange: 5,
     },
   },
+  // 実プレイでクリアした構成 (ユーザー報告): 攻撃/HP 11回, 攻撃間隔 10回, 速度 5回, 貫通・同時発射あり
+  {
+    label: 'user build (atk11 hp11 int10 spd5)',
+    budget: Infinity,
+    purchases: {
+      attackPower: 11,
+      hp: 11,
+      attackInterval: 10,
+      speed: 5,
+      spread: 2,
+      penetrate: 1,
+      itemRange: 5,
+    },
+  },
 ];
 
 function run(sc: { label: string; budget: number; purchases: Purchases }): void {

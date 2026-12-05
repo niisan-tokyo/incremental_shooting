@@ -12,7 +12,7 @@
 - **stage3 のシミュレーションツール** (`tools/stage3.ts`) を新設し、購入予算 (約 300 コイン / 約 1000 コイン / ドローン 1 体付き) ごとにクリア予測と獲得コインを調べる。
 - **ボス出現タイミングの修正**: 「Boss incoming!」が表示されてもボスが出ない（長く遅延）問題を修正。
 - **stage2 / stage3 パラメータ調整**: stage3 でドローンなしの強 build (各 10 回、速度 4) でも物量に押し切られなくな도록、
-  - stage2: `bossIntervalSeconds` 120 → 100
+  - stage2: `bossIntervalSeconds` 120 → 110 (ユーザー手動で 110 に調整: ボス出現間隔の延長によりコイン獲得量を増大)
   - stage3: `spawnStepSeconds` 30 → 60, `enemyHpStepSeconds` 35 → 45
 
 ## 実装内容
@@ -23,16 +23,16 @@
 | 2 | ドローン価格変更 | `config.ts`: `UPGRADE.drone.coinCost` を `5 * 10 ** (2 + purchases)` → `5000 * 10 ** purchases` (1体 5000 / 2体 50000 / 3体 500000 ...) |
 | 3 | stage3 シミュレーションツール | `tools/stage3.ts` (新規): 購入予算ベースの loadout 群 (budget300 / budget1000 / +drone1 / 高レベル無ドローン / player build 等) を `simulate()` で 5 シード実行し clear 率 / コイン / 時間 / minHP / コストを出力 |
 | 4 | ボス出現タイミングの修正 | `MainScene.ts`: ボス出現に必要な撃破数 (`requiredKills`) を、**ステージ開始時と各ボス撃破時**に現在の生成レートで**固定**する。以前は毎フレーム現在の (上昇する) 生成レートで再計算していたため、必要数が増え続け、ボスの出現が大幅に遅延していた |
-| 5 | stage2 パラメータ | `config.ts`: `STAGES.stage2.bossIntervalSeconds` 120 → 100 |
+| 5 | stage2 パラメータ | `config.ts`: `STAGES.stage2.bossIntervalSeconds` 120 → 110 (ユーザー手動: ボス間隔の延長でコイン獲得量増大) |
 | 6 | stage3 パラメータ | `config.ts`: `STAGES.stage3.spawnStepSeconds` 30 → 60, `enemyHpStepSeconds` 35 → 45 |
 | 7 | シミュレーションの正確化 | `tools/sim.ts`: (a) `requiredKills` を固定化 (ゲームの修正と一致)、(b) ボス出現中の難易度固定 (敵 HP / 生成頻度) をモデル化 (`difficultyTime` をボス出現中に非更新) |
-| 8 | テスト更新 | `config.test.ts`: stage2 の `bossIntervalSeconds` を 120 → 100 に更新 (前回のShop調整分は report 対象だが本セッションで反映: drone コスト / attackInterval 上限) |
+| 8 | テスト更新 | `config.test.ts`: stage2 の `bossIntervalSeconds` を 120 → 110 に更新 (前回のShop調整分は report 対象だが本セッションで反映: drone コスト / attackInterval 上限) |
 
 ## ファイル構成 (変更)
 
 ```
 src/
-├── config.ts              # 変更: attackInterval.maxPurchases=Infinity / drone.coinCost=5000*10^p / stage2.bossIntervalSeconds=100 / stage3.spawnStepSeconds=60 / stage3.enemyHpStepSeconds=45
+├── config.ts              # 変更: attackInterval.maxPurchases=Infinity / drone.coinCost=5000*10^p / stage2.bossIntervalSeconds=110 / stage3.spawnStepSeconds=60 / stage3.enemyHpStepSeconds=45
 └── scenes/
     └── MainScene.ts       # 変更: requiredKills フィールド / computeRequiredKills() / updateBossSpawn() / onBossDefeated() / restart()
 tools/
@@ -40,7 +40,7 @@ tools/
 └── stage3.ts              # 新規: stage3 の予算ベース loadout シミュレーションツール
 test/
 ├── unit/
-│   ├── config.test.ts     # 変更: stage2.bossIntervalSeconds=100 (＋Shop調整分の drone コスト / attackInterval 上限)
+│   ├── config.test.ts     # 変更: stage2.bossIntervalSeconds=110 (＋Shop調整分の drone コスト / attackInterval 上限)
 │   ├── UpgradeStore.test.ts # 変更: attackInterval の上限解除に伴うテスト調整
 │   └── ...                # (Shop調整分の drone コスト)
 └── e2e/
@@ -57,6 +57,7 @@ test/
   - 注: 案① に変更したい場合は `onBossDefeated()` 側の `requiredKills` 固定を削除し、`restart()` 固定のみで済み。
 - **シミュレーションのボス出現中難易度固定**: ゲームの `updateDifficulty()` は `if (this.boss) return;` でボス出現中に敵 HP / 生成頻度を固定する。既存シミュレーションは `t` から常に算出していたためボス戦中も難易度が上昇し、実際より厳しい傾向だった。`difficultyTime` をボス出現中に非更新にしてゲームと一致させた。
 - **Player build の定義**: 「ドローンなしのアップグレード各 10 (速度のみ 4)」は、上限を超えない範囲で `attackPower:10, hp:10, attackInterval:10, speed:4, spread:2 (上限), penetrate:1 (上限), itemRange:5 (上限)` とした。
+- **User build の定義**: ユーザー報告の「攻撃・HPlv11, 攻撃間隔lv10, spdlv5, 貫通・同時発射あり」は、購入回数ベースで `attackPower:11, hp:11, attackInterval:10, speed:5, spread:2, penetrate:1, itemRange:5` と解釈してシミュレーション。
 - **攻撃間隔の無制限化の Shop 影響**: `ShopScene` は `purchases >= maxPurchases` で MAX 判定するため `Infinity` で自然に対応 (無制限表示・購入可)。`MainScene` のドローン用 `maxPurchases + 1` は影響なし。
 
 ## シミュレーション結果 (stage3: spawnInterval=700, spawnStepSeconds=60, enemyHpStepSeconds=45)
@@ -70,12 +71,14 @@ test/
 | strong attack (sp1, ATK10) | 2343 | 5/5 | 1362 | 349s | 1.00 |
 | high level no drone (各 9) | 876043 | 5/5 | 1383 | 354s | 1.00 |
 | **player build (各 10, spd4, ドローンなし)** | **1165619** | **5/5** | **1193** | **317s** | **1.00** |
+| **user build (atk11 hp11 int10 spd5, ドローンなし)** | **1170227** | **5/5** | **1184** | **315s** | **1.00** |
 
 **ポイント**:
 - 同時発射 (spread) なしでは最初から追いつかず即死 (0/5) —— 設計意図通り (spread は必須)。
 - 同時発射+貫通でも攻撃力不足 (ATK7) では後半に物量が追いつかず 2/5 (不確実)。
 - 攻撃力充足 (ATK10) かドローン 1 体であれば **5/5 クリア**。
 - ユーザーが実際にプレイして物量に押し切られた build (各 10、速度 4、ドローンなし) は、上記パラメータ調整により **5/5 クリア** に。
+- ユーザーが実プレイでクリアした build (攻撃/HP 11回, 攻撃間隔 10回, 速度 5回, 貫通・同時発射あり) もシミュレーションで **5/5 クリア** 確認 (購入コスト 1170227)。
 - ドローン (5000) はコスト効率が高いクリア手段 (budget6000 で 5/5)。
 
 ## 検証

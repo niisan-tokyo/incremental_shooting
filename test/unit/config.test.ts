@@ -111,9 +111,9 @@ describe('STAGES', () => {
     expect(DIFFICULTY.bossIncomingRatio).toBe(0.9);
   });
 
-  it('ボス出現間隔はステージ別 (stage1 = 90s, stage2 = 100s)', () => {
+  it('ボス出現間隔はステージ別 (stage1 = 90s, stage2 = 110s)', () => {
     expect(STAGES.stage1.bossIntervalSeconds).toBe(90);
-    expect(STAGES.stage2.bossIntervalSeconds).toBe(100);
+    expect(STAGES.stage2.bossIntervalSeconds).toBe(110);
   });
 
   it('stage2 は stage1 より難易度が高い (基本パラメータが厳しい)', () => {
