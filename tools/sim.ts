@@ -17,6 +17,9 @@ import {
   STAGES,
   DIFFICULTY,
   BOSS,
+  HEAVY_MISSILE,
+  STINGER,
+  GUNSHIP,
   PLAYER,
   BULLET,
   SCORE_PER_HIT,
@@ -151,9 +154,8 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   };
   const hpGain = getHpGain(hpPurchases);
 
-  let killCount = 0;
   let killSinceBoss = 0;
-  let nextLeader = st.killToLeader;
+  let itemAccumulator = 0; // 撃破敵から得られるアイテムの累積量 (1 個ごとに適用)
   let bossCount = 0;
   let boss: [number, number] | null = null; // [現在の HP, 最大 HP]
   let bossLaserTimer = 0;
@@ -187,12 +189,37 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
     const dps = apow * spreadCount * (1 + drone) / ai;
     peakDps = Math.max(peakDps, dps);
 
+    // 出現率 (1000分率) からの各敵種の統計 (HP・スコア・アイテム)
+    const rates = st.spawnRates;
+    const fMissile = rates.missile / 1000;
+    const fHeavy = rates.heavyMissile / 1000;
+    const fStinger = rates.stinger / 1000;
+    const fGunship = rates.gunship / 1000;
+    const hpMissile = eh;
+    const hpHeavy = eh * HEAVY_MISSILE.hpMultiplier;
+    const hpStinger = eh * STINGER.hpMultiplier;
+    const hpGunship = eh * GUNSHIP.hpMultiplier;
+    // 加重平均 HP (対処すべき HP の合計)
+    const avgHp =
+      fMissile * hpMissile + fHeavy * hpHeavy + fStinger * hpStinger + fGunship * hpGunship;
+    // スコア基準の加重平均 (スティンガーはミサイルと同スコアなので scoreMultiplier で補償)
+    const avgScoreBase =
+      fMissile * hpMissile +
+      fHeavy * hpHeavy +
+      fStinger * hpStinger * STINGER.scoreMultiplier +
+      fGunship * hpGunship;
+    // 撃破ごとの平均アイテム数
+    const avgItemsPerKill =
+      fHeavy * HEAVY_MISSILE.itemCount +
+      fStinger * STINGER.itemCount +
+      fGunship * GUNSHIP.itemCount;
+
     // ボスへの DPS: 貫通ありは通常敵処理後の残り、貫通なしは NO_PEN_GAP 倍
     let dpsBoss = 0;
     let dpsRegular: number;
     if (boss !== null) {
       if (penetrate) {
-        dpsBoss = Math.max(0, dps - spawnRate * eh);
+        dpsBoss = Math.max(0, dps - spawnRate * avgHp);
         dpsRegular = Math.max(0, dps - dpsBoss);
       } else {
         dpsBoss = dps * NO_PEN_GAP;
@@ -203,26 +230,24 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
     }
 
     // 通常敵の撃破
-    const killRate = dpsRegular > 0 ? Math.min(dpsRegular / eh, spawnRate) : 0;
+    const killRate = dpsRegular > 0 ? Math.min(dpsRegular / avgHp, spawnRate) : 0;
     const kills = killRate * DT;
-    score += kills * eh * SCORE_PER_HIT;
-    killCount += kills;
+    score += kills * avgScoreBase * SCORE_PER_HIT;
     if (boss === null) killSinceBoss += kills;
     totalKills += kills;
 
     // 撃破しきれない通常敵がプレイヤーに接触 (回避分を差し引く)
     // excess は「体/秒」なのでステップ分 (DT) を掛ける
     const excess = Math.max(0, spawnRate - killRate);
-    s.hp -= excess * HIT_FRAC * eh * DT;
+    s.hp -= excess * HIT_FRAC * avgHp * DT;
 
-    // リーダー出現 (killToLeader ごとに 1 個)
-    if (boss === null) {
-      while (killCount >= nextLeader) {
-        totalItems += 1;
-        score += SCORE_PER_ITEM;
-        applyItem(rollItemKind(rng() * 100), s, hpGain);
-        nextLeader += st.killToLeader;
-      }
+    // 撃破敵からのアイテムドロップ (出現構成比率で加重)
+    itemAccumulator += kills * avgItemsPerKill;
+    while (itemAccumulator >= 1) {
+      itemAccumulator -= 1;
+      totalItems += 1;
+      score += SCORE_PER_ITEM;
+      applyItem(rollItemKind(rng() * 100), s, hpGain);
     }
 
     // ボス出現 (直前ボス以降の撃破数が固定済みの必要撃破数を上回ったとき)

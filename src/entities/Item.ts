@@ -4,7 +4,7 @@ import { ITEM } from '../config';
 export type ItemKind = 'hp' | 'attack' | 'size' | 'attackInterval' | 'speed';
 
 /**
- * Item. A square dropped by a defeated leader or boss.
+ * Item. A square dropped by a defeated enemy (heavy missile / stinger / gunship / boss).
  * On spawn it moves slightly upward, then falls downward while accelerating.
  * Boss-dropped items also have a random horizontal velocity that decays to zero,
  * making them scatter sideways. It disappears when it leaves the screen, and
@@ -13,7 +13,7 @@ export type ItemKind = 'hp' | 'attack' | 'size' | 'attackInterval' | 'speed';
  */
 export class Item extends Phaser.GameObjects.Rectangle {
   kind: ItemKind;
-  vx: number; // 横方向速度 (px / sec) (リーダーアイテムは 0)
+  vx: number; // 横方向速度 (px / sec) (敵ドロップアイテムは 0)
   vy: number; // 垂直速度 (px / sec)
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: ItemKind) {

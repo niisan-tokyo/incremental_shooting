@@ -5,7 +5,10 @@ import {
   PLAYER,
   BULLET,
   DRONE,
-  LEADER,
+  ENEMY,
+  HEAVY_MISSILE,
+  STINGER,
+  GUNSHIP,
   ITEM,
   BOSS,
   FINAL_BOSS_NUMBER,
@@ -18,6 +21,7 @@ import {
   UPGRADE,
   StageConfig,
   StageId,
+  EnemyType,
 } from '../config';
 import { CoinStore } from '../utils/CoinStore';
 import { UpgradeStore, UpgradeState } from '../utils/UpgradeStore';
@@ -37,8 +41,10 @@ import {
   rollItemKind,
 } from '../utils/GameMath';
 import { Bullet } from '../entities/Bullet';
-import { Enemy, ENEMY_BASE_RADIUS } from '../entities/Enemy';
-import { Leader } from '../entities/Leader';
+import { Enemy, ENEMY_BASE_RADIUS, enemyRadius } from '../entities/Enemy';
+import { HeavyMissile } from '../entities/HeavyMissile';
+import { Stinger } from '../entities/Stinger';
+import { Gunship } from '../entities/Gunship';
 import { Boss } from '../entities/Boss';
 import { Laser } from '../entities/Laser';
 import { Item, ItemKind } from '../entities/Item';
@@ -103,7 +109,6 @@ export class MainScene extends Phaser.Scene {
   private enemyHpLevel = 0;
   private spawnInterval = STAGES.stage1.spawnInterval; // 現在の生成間隔 (ms)
   private spawnLevel = 0;
-  private killCount = 0; // 通常敵の撃破回数 (リーダー出現のトリガー)
   private killCountSinceBoss = 0; // 直前のボス撃破以降の通常敵撃破回数 (ボス出現のトリガー)
   private bossCount = 0; // 出現したボス数 (最終ボス= FINAL_BOSS_NUMBER 時のゲームクリアのトリガー)
   private requiredKills = 0; // ボス出現に必要な通常敵撃破回数 (ステージ開始・ボス撃破時に現在の生成レートで固定)
@@ -386,7 +391,21 @@ export class MainScene extends Phaser.Scene {
     for (let i = 0; i < enemies.length; i++) {
       const enemy = enemies[i] as Enemy;
       enemy.move(delta, this.player.x, this.player.y);
-      if (enemy.y > GAME_HEIGHT + enemy.radius) {
+      // ボスと同じレーザー弾を敵ごとに指定間隔で発射 (スティンガー 500ms / ガンシップ 250ms)
+      if (enemy.laserInterval > 0) {
+        enemy.laserTimer += delta;
+        if (enemy.laserTimer >= enemy.laserInterval) {
+          enemy.laserTimer = 0;
+          this.spawnLaser(enemy.x, enemy.y, this.enemyHp);
+        }
+      }
+      // 画面外 (どの辺でも完全に抜けた場合) で消滅
+      if (
+        enemy.x < -enemy.radius ||
+        enemy.x > GAME_WIDTH + enemy.radius ||
+        enemy.y < -enemy.radius ||
+        enemy.y > GAME_HEIGHT + enemy.radius
+      ) {
         this.enemies.remove(enemy, true, true);
       }
     }
@@ -474,18 +493,77 @@ export class MainScene extends Phaser.Scene {
     return history[index];
   }
 
+  // 各敵の出現率 (1000分率) から敵の種類をロール。ミサイル以外の敵が当たらミサイルを出現させる
+  private rollEnemyType(): EnemyType {
+    const rates = this.stage.spawnRates;
+    const roll = Phaser.Math.Between(1, 1000);
+    if (roll <= rates.heavyMissile) return 'heavyMissile';
+    if (roll <= rates.heavyMissile + rates.stinger) return 'stinger';
+    if (roll <= rates.heavyMissile + rates.stinger + rates.gunship) return 'gunship';
+    return 'missile';
+  }
+
   private spawnEnemy(): void {
+    switch (this.rollEnemyType()) {
+      case 'heavyMissile':
+        this.spawnHeavyMissile();
+        break;
+      case 'stinger':
+        this.spawnStinger();
+        break;
+      case 'gunship':
+        this.spawnGunship();
+        break;
+      case 'missile':
+        this.spawnMissile();
+        break;
+    }
+  }
+
+  private spawnMissile(): void {
     const r = ENEMY_BASE_RADIUS;
     const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
     const enemy = new Enemy(this, x, -r, this.enemyHp);
     this.enemies.add(enemy, true);
   }
 
-  private spawnLeader(): void {
-    const r = ENEMY_BASE_RADIUS * LEADER.sizeMultiplier;
+  private spawnHeavyMissile(): void {
+    const r = ENEMY_BASE_RADIUS * HEAVY_MISSILE.sizeMultiplier;
     const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
-    const leader = new Leader(this, x, -r, this.enemyHp * 2);
-    this.enemies.add(leader, true);
+    const heavyMissile = new HeavyMissile(this, x, -r, this.enemyHp * HEAVY_MISSILE.hpMultiplier);
+    this.enemies.add(heavyMissile, true);
+  }
+
+  private spawnStinger(): void {
+    const r = ENEMY_BASE_RADIUS;
+    const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
+    const stinger = new Stinger(this, x, -r, this.enemyHp * STINGER.hpMultiplier);
+    this.enemies.add(stinger, true);
+  }
+
+  private spawnGunship(): void {
+    const size = GUNSHIP.sizeMultiplier;
+    const hp = this.enemyHp * GUNSHIP.hpMultiplier;
+    const speed = ENEMY.speed * GUNSHIP.speedMultiplier;
+    // 1: 上端 (下方向へ)、2: 左端 (右方向へ)、3: 右端 (左方向へ)
+    const side = Phaser.Math.Between(1, 3);
+    const isVertical = side === 1;
+    const scaleX = isVertical ? size : size * GUNSHIP.stretchMultiplier;
+    const scaleY = isVertical ? size * GUNSHIP.stretchMultiplier : size;
+    const r = enemyRadius(1, scaleX, scaleY);
+    if (side === 1) {
+      const x = Phaser.Math.Between(r + 10, GAME_WIDTH - r - 10);
+      const gunship = new Gunship(this, x, -r, hp, 0, speed);
+      this.enemies.add(gunship, true);
+    } else if (side === 2) {
+      const y = Phaser.Math.Between(r, GAME_HEIGHT / 2 - r);
+      const gunship = new Gunship(this, -r, y, hp, speed, 0);
+      this.enemies.add(gunship, true);
+    } else {
+      const y = Phaser.Math.Between(r, GAME_HEIGHT / 2 - r);
+      const gunship = new Gunship(this, GAME_WIDTH + r, y, hp, -speed, 0);
+      this.enemies.add(gunship, true);
+    }
   }
 
   private spawnBoss(): void {
@@ -713,17 +791,17 @@ export class MainScene extends Phaser.Scene {
 
   // 弾丸で敵を撃破したときの処理 (得点・敵の種類ごとの後処理)
   private onEnemyDefeated(enemy: Enemy): void {
-    this.score += enemy.maxHp * SCORE_PER_HIT;
+    this.score += enemy.maxHp * enemy.scoreMultiplier * SCORE_PER_HIT;
     this.scoreText.setText(`Score: ${this.score}`);
     if (enemy instanceof Boss) {
       this.onBossDefeated(enemy);
-    } else if (enemy instanceof Leader) {
-      this.dropItem(enemy.x, enemy.y);
-    } else if (!this.boss) {
-      this.killCount += 1;
-      this.killCountSinceBoss += 1;
-      if (this.killCount % this.stage.killToLeader === 0) {
-        this.spawnLeader();
+    } else {
+      // ボス出現のトリガーは通常敵 (ボス以外) の撃破で溜まる
+      if (!this.boss) {
+        this.killCountSinceBoss += 1;
+      }
+      for (let i = 0; i < enemy.itemCount; i++) {
+        this.dropItem(enemy.x, enemy.y);
       }
     }
   }
@@ -988,7 +1066,6 @@ export class MainScene extends Phaser.Scene {
     this.player.setPosition(GAME_WIDTH / 2, PLAYER.spawnY);
     this.lastShotTime = 0;
     this.spawnTimer = 0;
-    this.killCount = 0;
     this.killCountSinceBoss = 0;
     this.hideBossIncomingText();
     this.bossCount = 0;

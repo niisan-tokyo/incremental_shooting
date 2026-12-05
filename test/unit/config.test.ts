@@ -99,7 +99,6 @@ describe('STAGES', () => {
     expect(s.spawnStepSeconds).toBe(90);
     expect(s.spawnRateStep).toBe(0.2);
     expect(s.spawnCount).toBe(1);
-    expect(s.killToLeader).toBe(5);
     expect(s.bossIntervalSeconds).toBe(90);
     expect(s.bossHpMultiplier).toBe(100);
     expect(s.bossLaserBaseInterval).toBe(2000);
@@ -129,11 +128,42 @@ describe('STAGES', () => {
     expect(s2.spawnStepSeconds).toBeLessThan(s1.spawnStepSeconds);
     expect(s2.spawnRateStep).toBeGreaterThan(s1.spawnRateStep);
     expect(s2.spawnCount).toBeGreaterThan(s1.spawnCount);
-    // リーダー出現の敵撃破数 (小さいほど出現頻度が高い = 難しい)
-    expect(s2.killToLeader).toBeLessThan(s1.killToLeader);
+    // 大型ミサイルの出現率 (高いほど難しい)
+    expect(s2.spawnRates.heavyMissile).toBeGreaterThan(s1.spawnRates.heavyMissile);
     // ボスの体力倍率・攻撃頻度
     expect(s2.bossHpMultiplier).toBeGreaterThan(s1.bossHpMultiplier);
     expect(s2.bossLaserBaseInterval).toBeLessThan(s1.bossLaserBaseInterval);
     expect(s2.bossLaserMinInterval).toBeLessThan(s1.bossLaserMinInterval);
+  });
+
+  // 出現率は将来のチューニングで値が変わる可能性があるため、不変条件のみを検証する
+  describe('spawnRates (不変条件)', () => {
+    it('各ステージの出現率は 1000 分率で合計 1000', () => {
+      for (const s of Object.values(STAGES)) {
+        const sum =
+          s.spawnRates.missile +
+          s.spawnRates.heavyMissile +
+          s.spawnRates.stinger +
+          s.spawnRates.gunship;
+        expect(sum).toBe(1000);
+      }
+    });
+
+    it('出現率はすべて 0 以上', () => {
+      for (const s of Object.values(STAGES)) {
+        for (const rate of Object.values(s.spawnRates)) {
+          expect(rate).toBeGreaterThanOrEqual(0);
+        }
+      }
+    });
+
+    it('スティンガーとガンシップは stage3 のみに存在', () => {
+      expect(STAGES.stage1.spawnRates.stinger).toBe(0);
+      expect(STAGES.stage1.spawnRates.gunship).toBe(0);
+      expect(STAGES.stage2.spawnRates.stinger).toBe(0);
+      expect(STAGES.stage2.spawnRates.gunship).toBe(0);
+      expect(STAGES.stage3.spawnRates.stinger).toBeGreaterThan(0);
+      expect(STAGES.stage3.spawnRates.gunship).toBeGreaterThan(0);
+    });
   });
 });

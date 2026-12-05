@@ -44,12 +44,36 @@ export const ENEMY = {
   baseHp: 1,
 };
 
-export const LEADER = {
+// 大型ミサイル (従来のリーダー)。通常敵の2倍のHPを持ち、撃破時にアイテムを1つドロップする。
+export const HEAVY_MISSILE = {
   sizeMultiplier: 1.5, // 通常敵の1.5倍のサイズ (基数は Enemy の描画形状から派生する ENEMY_BASE_RADIUS)
-  color: 0xffaa00, // リーダーの色 (通常敵との区別)
+  color: 0xffaa00, // 大型ミサイルの色 (通常敵との区別)
+  hpMultiplier: 2, // 通常敵の2倍のHP
+  itemCount: 1, // 撃破時のアイテム数
 };
 
-export const KILL_TO_LEADER = 5; // 通常敵をN体撃破ごとにリーダーが出現
+// スティンガー。ミサイルの3倍の速度で移動する。HPはミサイルの半分だが、スコアはミサイルと同じ。
+// ボスと同じレーザー弾を 500ms 間隔で発射する。
+export const STINGER = {
+  color: 0x44ff66, // スティンガーの色 (通常敵との区別)
+  speedMultiplier: 3, // 通常敵の3倍の速度
+  hpMultiplier: 0.5, // 通常敵の半分HP
+  scoreMultiplier: 2, // スコアは通常敵と同じ (HP半分なので2倍して補償)
+  itemCount: 1, // 撃破時のアイテム数
+  laserInterval: 500, // ms (ボスと同じレーザー発射間隔)
+};
+
+// ガンシップ。上端と左右端(画面上半分)から出現し、反対側の端まで直線移動して消滅する。
+// ボスと同じレーザー弾を 250ms 間隔で発射する。
+export const GUNSHIP = {
+  color: 0x8844ff, // ガンシップの色 (通常敵との区別)
+  sizeMultiplier: 1.5, // 大型ミサイルのサイズ
+  stretchMultiplier: 2, // 進行方向に2倍に伸ばす倍率
+  speedMultiplier: 0.5, // 通常敵の半分速度
+  hpMultiplier: 5, // 通常敵の5倍のHP
+  itemCount: 2, // 撃破時のアイテム数
+  laserInterval: 250, // ms (ボスと同じレーザー発射間隔)
+};
 export const FINAL_BOSS_NUMBER = 3; // 最終ボスの出現回数 (このボスを撃破するとゲームクリア)
 
 export const BOSS = {
@@ -157,7 +181,10 @@ export const DIFFICULTY = {
   bossIncomingRatio: 0.9, // ボス出現予定の表示開始時点 (必要撃破数の9割に達した時点で「Boss incoming!」を表示)
 };
 
-// ステージごとの難易度設定。stage1 は既存の定数 (ENEMY / DIFFICULTY / BOSS / KILL_TO_*) に準拠し、
+// 敵の種類。ミサイル以外の種類は出現率で出現し、当てはまらなければミサイルに置換される。
+export type EnemyType = 'missile' | 'heavyMissile' | 'stinger' | 'gunship';
+
+// ステージごとの難易度設定。stage1 は既存の定数 (ENEMY / DIFFICULTY / BOSS) に準拠し、
 // stage2 はそれ以上難易度を上げる。
 export interface StageConfig {
   id: StageId; // ステージID ('stage1' / 'stage2' / 'stage3')
@@ -169,7 +196,12 @@ export interface StageConfig {
   spawnStepSeconds: number; // 敵生成頻度上昇の周期 (秒)
   spawnRateStep: number; // 1ステップあたりの生成頻度上昇率
   spawnCount: number; // 敵出現時の同時出現数
-  killToLeader: number; // リーダー出現までの敵撃破数
+  spawnRates: {
+    missile: number; // ミサイルの出現率 (1000分率)
+    heavyMissile: number; // 大型ミサイルの出現率 (1000分率)
+    stinger: number; // スティンガーの出現率 (1000分率)
+    gunship: number; // ガンシップの出現率 (1000分率)
+  }; // 各敵の出現率 (1000分率)。合計は 1000。ミサイル以外の敵が出現しなかった場合はミサイルを出現させる
   bossIntervalSeconds: number; // ボス出現の間隔 (秒)。ボス出現に必要な撃破数は現在の生成レートに比例して算出される
   bossHpMultiplier: number; // ボスの体力倍率 (通常敵に対する)
   bossLaserBaseInterval: number; // ボスの攻撃頻度 (HP最大時の発射間隔, ms)
@@ -190,7 +222,13 @@ export const STAGES: Record<StageId, StageConfig> = {
     spawnStepSeconds: 90, // 敵の生成頻度上昇周期 (秒)
     spawnRateStep: 0.2, // 1ステップあたりの生成頻度上昇率
     spawnCount: 1,
-    killToLeader: 5,
+    // 従来のリーダー出現 (5体撃破ごと) に合わせた出現率: 大型ミサイル = 1000/5, ミサイル = 残り
+    spawnRates: {
+      missile: 800,
+      heavyMissile: 200,
+      stinger: 0,
+      gunship: 0,
+    },
     bossIntervalSeconds: 90,
     bossHpMultiplier: 100,
     bossLaserBaseInterval: 2000,
@@ -206,7 +244,13 @@ export const STAGES: Record<StageId, StageConfig> = {
     spawnStepSeconds: 50, // 生成頻度上昇の周期を 50s に緩和
     spawnRateStep: 0.25,
     spawnCount: 2,
-    killToLeader: 3,
+    // 従来のリーダー出現 (3体撃破ごと) に合わせた出現率: 大型ミサイル = 1000/3 ≒ 333, ミサイル = 残り
+    spawnRates: {
+      missile: 667,
+      heavyMissile: 333,
+      stinger: 0,
+      gunship: 0,
+    },
     bossIntervalSeconds: 110,
     bossHpMultiplier: 200,
     bossLaserBaseInterval: 1500,
@@ -222,7 +266,13 @@ export const STAGES: Record<StageId, StageConfig> = {
     spawnStepSeconds: 60,
     spawnRateStep: 0.3,
     spawnCount: 4,
-    killToLeader: 8,
+    // 仮の出現率 (大型ミサイル / スティンガー / ガンシップ を設定し、ミサイルは残りで補完)
+    spawnRates: {
+      missile: 770,
+      heavyMissile: 100,
+      stinger: 100,
+      gunship: 30,
+    },
     bossIntervalSeconds: 110,
     bossHpMultiplier: 400,
     bossLaserBaseInterval: 1000,

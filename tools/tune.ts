@@ -21,7 +21,12 @@ function run(step: number, label: string, lo: Purchases): void {
     spawnStepSeconds: 50,
     spawnRateStep: 0.3,
     spawnCount: 4,
-    killToLeader: 8,
+    spawnRates: {
+      missile: 770,
+      heavyMissile: 100,
+      stinger: 100,
+      gunship: 30,
+    },
     bossIntervalSeconds: 150,
     bossHpMultiplier: 400,
     bossLaserBaseInterval: 1200,
@@ -38,7 +43,7 @@ function run(step: number, label: string, lo: Purchases): void {
 }
 
 for (const step of [12, 16, 20, 24, 28]) {
-  console.log(`\n=== enemyHpStep=${step} (sc4/ktl8) ===`);
+    console.log(`\n=== enemyHpStep=${step} (sc4, stage3 spawn rates) ===`);
   for (const [name, lo] of Object.entries(loadouts)) {
     run(step, name, lo);
   }

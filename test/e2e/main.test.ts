@@ -177,9 +177,12 @@ describe('MainScene', () => {
       const enemyBefore = scene.enemies.getChildren().length;
       scene.tryShoot();
       const bullet = scene.bullets.getChildren()[0] as { x: number; y: number };
-      const enemy = scene.enemies.getChildren()[0] as { x: number; y: number };
+      const enemy = scene.enemies.getChildren()[0] as { x: number; y: number; hp: number };
       bullet.x = enemy.x;
       bullet.y = enemy.y;
+      // 敵の種類はランダム (大型ミサイルは HP 2 など) なので HP を 1 に固定し、
+      // 攻撃力 1 の 1 発で撃破されるようにする (非貫通弾の消滅を確定して検証)
+      enemy.hp = 1;
       scene.handleCollisions();
       return {
         enemyBefore,
@@ -190,6 +193,110 @@ describe('MainScene', () => {
     // 敵 (HP 1) は撃破され、弾も消滅 (攻撃力 1 <= HP 1)
     expect(result.enemyAfter).toBe(result.enemyBefore - 1);
     expect(result.bulletCount).toBe(0);
+  });
+
+  it('スティンガーは 500ms 間隔でボスと同じレーザーを発射する', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    // スティンガーのみを出現させ、既存の敵・レーザーをクリアする
+    await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        stage: { spawnRates: Record<string, number> };
+        enemies: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+        lasers: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+      };
+      scene.stage.spawnRates = { missile: 0, heavyMissile: 0, stinger: 1000, gunship: 0 };
+      scene.enemies.getChildren().forEach((e) => scene.enemies.remove(e, true, true));
+      scene.lasers.getChildren().forEach((l) => scene.lasers.remove(l, true, true));
+    });
+    // スティンガー (laserInterval === 500) が 1 体以上出現するまで待つ
+    await page.waitForFunction(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        enemies: { getChildren: () => unknown[] };
+      };
+      return scene !== null && scene.enemies.getChildren().some((e) => (e as { laserInterval: number }).laserInterval === 500);
+    });
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        enemies: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+        lasers: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+        updateEnemies: (delta: number) => void;
+        enemyHp: number;
+      };
+      const target = scene.enemies.getChildren().find(
+        (e) => (e as { laserInterval: number }).laserInterval === 500,
+      ) as { laserTimer: number };
+      // テスト対象以外の敵と既存レーザーをクリアして隔離する
+      scene.enemies.getChildren().forEach((e) => {
+        if (e !== target) scene.enemies.remove(e, true, true);
+      });
+      scene.lasers.getChildren().forEach((l) => scene.lasers.remove(l, true, true));
+      target.laserTimer = 0;
+      // 300ms では発射しない (500ms 未満)
+      scene.updateEnemies(300);
+      const afterShort = scene.lasers.getChildren().length;
+      // さらに 200ms (合計 500ms) で 1 発
+      scene.updateEnemies(200);
+      const afterLong = scene.lasers.getChildren().length;
+      const laser = scene.lasers.getChildren()[0] as { damage: number } | undefined;
+      return { afterShort, afterLong, laserDamage: laser?.damage, enemyHp: scene.enemyHp };
+    });
+    expect(result.afterShort).toBe(0);
+    expect(result.afterLong).toBe(1);
+    // ボスと同じダメージ (現在の敵 HP)
+    expect(result.laserDamage).toBe(result.enemyHp);
+  });
+
+  it('ガンシップは 250ms 間隔でボスと同じレーザーを発射する', async ({ page }) => {
+    await clearStorage(page);
+    await startGame(page);
+    // ガンシップのみを出現させ、既存の敵・レーザーをクリアする
+    await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        stage: { spawnRates: Record<string, number> };
+        enemies: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+        lasers: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+      };
+      scene.stage.spawnRates = { missile: 0, heavyMissile: 0, stinger: 0, gunship: 1000 };
+      scene.enemies.getChildren().forEach((e) => scene.enemies.remove(e, true, true));
+      scene.lasers.getChildren().forEach((l) => scene.lasers.remove(l, true, true));
+    });
+    // ガンシップ (laserInterval === 250) が 1 体以上出現するまで待つ
+    await page.waitForFunction(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        enemies: { getChildren: () => unknown[] };
+      };
+      return scene !== null && scene.enemies.getChildren().some((e) => (e as { laserInterval: number }).laserInterval === 250);
+    });
+    const result = await page.evaluate(() => {
+      const scene = window.__game.scene.getScene('MainScene') as unknown as {
+        enemies: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+        lasers: { getChildren: () => unknown[]; remove: (c: unknown, a: boolean, b: boolean) => void };
+        updateEnemies: (delta: number) => void;
+        enemyHp: number;
+      };
+      const target = scene.enemies.getChildren().find(
+        (e) => (e as { laserInterval: number }).laserInterval === 250,
+      ) as { laserTimer: number };
+      // テスト対象以外の敵と既存レーザーをクリアして隔離する
+      scene.enemies.getChildren().forEach((e) => {
+        if (e !== target) scene.enemies.remove(e, true, true);
+      });
+      scene.lasers.getChildren().forEach((l) => scene.lasers.remove(l, true, true));
+      target.laserTimer = 0;
+      // 100ms では発射しない (250ms 未満)
+      scene.updateEnemies(100);
+      const afterShort = scene.lasers.getChildren().length;
+      // さらに 150ms (合計 250ms) で 1 発
+      scene.updateEnemies(150);
+      const afterLong = scene.lasers.getChildren().length;
+      const laser = scene.lasers.getChildren()[0] as { damage: number } | undefined;
+      return { afterShort, afterLong, laserDamage: laser?.damage, enemyHp: scene.enemyHp };
+    });
+    expect(result.afterShort).toBe(0);
+    expect(result.afterLong).toBe(1);
+    // ボスと同じダメージ (現在の敵 HP)
+    expect(result.laserDamage).toBe(result.enemyHp);
   });
 
   it('アイテム回収範囲は通常の(1+購入回数)倍になる (itemRange=1 で 30px のアイテムも回収)', async ({ page }) => {
