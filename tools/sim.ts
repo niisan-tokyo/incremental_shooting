@@ -14,6 +14,8 @@
 //   STAR_SABER_LASER_HIT_FRAC スターセイバーの laser の命中確率 (100% 回避で 0%)
 //   NO_PEN_GAP               貫通なしのとき、ボスに届く DPS の比率
 //   MAX_LIVE_ENEMIES         生息敵数の上限 (雑魚敵 laser の計算で数値を安定させるため)
+//   itemPickupMax/Min/LiveCap アイテム回収率: 生息敵数 (密度) に依存 (既定)。敵が少ないときは高、多いときは低
+//   itemPickupFrac           指定すると固定回収率に切り替え (密度モデル無効化, 実測値への校正用)
 //   DT / MAX_TIME / SEEDS    シミュレーションのステップ・上限・乱数シード
 
 import {
@@ -63,6 +65,27 @@ export type Purchases = {
   drone?: number;
   itemRange?: number;
 };
+
+// シミュレーションの被ダメージ率などを外部から上書きできるようにするオプション。
+// 実測値でキャリブレーションする場合に使う。
+export interface SimOptions {
+  hitFrac?: number; // 通常敵接触時の命中確率
+  laserHitFrac?: number; // ボス laser の命中確率 (dreadnought 以外)
+  minionLaserHitFrac?: number; // 雑魚敵 (stinger/gunship) の laser の命中確率
+  starSaberLaserHitFrac?: number; // スターセイバーの laser の命中確率
+  dreadnoughtLaserHitFrac?: number; // ドレッドノート laser の命中確率 (別扱い)
+  noPenGap?: number; // 貫通なしのとき、ボスに届く DPS の比率
+  maxLiveEnemies?: number; // 生息敵数の上限
+  debug?: boolean; // true なら時間ごとに HP・生息敵数・ボス状態を出力
+  // --- アイテム回収率 ---
+  // 既定は密度モデル: 生息敵数 (アイテム密度) に依存し、敵が少ないときはほぼ全回収、
+  // 敵が多いとアイテムが散らばり拾えなくなる (実測で観察)
+  itemPickupMax?: number; // 生息敵数が 0 のときの回収率 (高)
+  itemPickupMin?: number; // 生息敵数が itemPickupLiveCap 以上のときの回収率 (低)
+  itemPickupLiveCap?: number; // この生息敵数で回収率が itemPickupMin に到達する
+  // itemPickupFrac を指定すると密度モデルを無効にし、この固定値を使う (実測値への校正用)
+  itemPickupFrac?: number;
+}
 
 const SCENARIOS: Record<string, Purchases> = {
   'no upgrades': { attackPower: 0, hp: 0, attackInterval: 0, speed: 0 },
@@ -147,9 +170,36 @@ export interface SimResult {
   endAi: number;
 }
 
-export function simulate(stageId: StageId, purchases: Purchases, seed: number): SimResult {
+export function simulate(
+  stageId: StageId,
+  purchases: Purchases,
+  seed: number,
+  opts: SimOptions = {},
+): SimResult {
   const st = STAGES[stageId];
   const rng = mulberry32(seed);
+  // モデル前提の値 (オプションで上書き可能)
+  const hitFrac = opts.hitFrac ?? HIT_FRAC;
+  const laserHitFrac = opts.laserHitFrac ?? LASER_HIT_FRAC;
+  const minionLaserHitFrac = opts.minionLaserHitFrac ?? MINION_LASER_HIT_FRAC;
+  const starSaberLaserHitFrac = opts.starSaberLaserHitFrac ?? STAR_SABER_LASER_HIT_FRAC;
+  const dreadnoughtLaserHitFrac = opts.dreadnoughtLaserHitFrac ?? LASER_HIT_FRAC;
+  const noPenGap = opts.noPenGap ?? NO_PEN_GAP;
+  const maxLiveEnemies = opts.maxLiveEnemies ?? MAX_LIVE_ENEMIES;
+  // アイテム回収率は生息敵数 (アイテム密度) に依存 (実測: 敵が少ないときはほぼ全回収、
+  // 敵が多いと散り・拾えない)。生息敵数はループ内で liveCount として計算される。
+  const itemPickupMax = opts.itemPickupMax ?? 0.9;
+  const itemPickupMin = opts.itemPickupMin ?? 0.2;
+  const itemPickupLiveCap = opts.itemPickupLiveCap ?? 50;
+  const itemPickupFrac = opts.itemPickupFrac; // 指定すれば固定値で密度モデルを無効化
+  const debug = opts.debug ?? false;
+  let debugLastT = 0;
+  // 生息敵数 (liveCount) にLinearに減少する回収率 (itemPickupFrac 指定時は固定値)
+  const getPickupFrac = (liveCount: number): number => {
+    if (itemPickupFrac !== undefined) return itemPickupFrac;
+    const ratio = Math.min(1, liveCount / itemPickupLiveCap);
+    return itemPickupMax - (itemPickupMax - itemPickupMin) * ratio;
+  };
 
   const ap = purchases.attackPower ?? 0;
   const hpPurchases = purchases.hp ?? 0;
@@ -158,7 +208,7 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   const spread = purchases.spread ?? 0;
   const penetrate = purchases.penetrate ?? 0;
   const drone = purchases.drone ?? 0;
-  // itemRange はシミュレーションで「全アイテム回収」を前提しているため無効 (実測では取得範囲が広がるだけ)
+  // itemRange は回収率のモデルに組み込んでいないため無効 (実測では取得範囲が広がるだけ)
 
   // 初期値は MainScene.restart() と一致 (攻撃間隔・速度レベルの初期値 = 1 + 購入回数)。
   // 初期 HP も MainScene と一致 (PLAYER.baseHp + hp 購入回数)
@@ -285,7 +335,7 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
         dpsBoss = Math.max(0, dps - totalRate * effectiveAvgHp);
         dpsRegular = Math.max(0, dps - dpsBoss);
       } else {
-        dpsBoss = dps * NO_PEN_GAP;
+        dpsBoss = dps * noPenGap;
         dpsRegular = Math.max(0, dps - dpsBoss);
       }
     } else {
@@ -305,25 +355,26 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
     // 撃破しきれない通常敵 (召喚敵含む) がプレイヤーに接触 (回避分を差し引く)
     // excess は「体/秒」なのでステップ分 (DT) を掛ける
     const excess = Math.max(0, totalRate - killRate);
-    s.hp -= excess * HIT_FRAC * effectiveAvgHp * DT;
+    s.hp -= excess * hitFrac * effectiveAvgHp * DT;
 
     // 雑魚敵 (stinger/gunship) が発射する laser のダメージ。
     // 生息敵数は steady state (spawnRate / killRate) で近似し、上限でキャップ。
     // 各種の生息数は出現率の割合で分割する。
-    const liveCount = killRate > 0 ? Math.min(totalRate / killRate, MAX_LIVE_ENEMIES) : 0;
+    const liveCount = killRate > 0 ? Math.min(totalRate / killRate, maxLiveEnemies) : 0;
     if (liveCount > 0) {
       const liveStinger = liveCount * fStinger;
       const liveGunship = liveCount * fGunship;
       const stingerLaserRate = liveStinger / (STINGER.laserInterval / 1000); // 発射数 / 秒
       const gunshipLaserRate = liveGunship / (GUNSHIP.laserInterval / 1000); // 発射数 / 秒
       const minionLaserDps =
-        stingerLaserRate * MINION_LASER_HIT_FRAC * (eh * STINGER.hpMultiplier) +
-        gunshipLaserRate * MINION_LASER_HIT_FRAC * (eh * GUNSHIP.hpMultiplier);
+        stingerLaserRate * minionLaserHitFrac * (eh * STINGER.hpMultiplier) +
+        gunshipLaserRate * minionLaserHitFrac * (eh * GUNSHIP.hpMultiplier);
       s.hp -= minionLaserDps * DT;
     }
 
     // 撃破敵からのアイテムドロップ (出現構成比率で加重)
-    itemAccumulator += kills * combinedItemsPerKill;
+    // 生息敵数 (密度) に基づく回収率で調整 (取りこぼしは得点・効果ともなし)
+    itemAccumulator += kills * combinedItemsPerKill * getPickupFrac(liveCount);
     while (itemAccumulator >= 1) {
       itemAccumulator -= 1;
       totalItems += 1;
@@ -356,13 +407,13 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
         );
         if (boss.laserTimer >= interval) {
           boss.laserTimer = 0;
-          s.hp -= LASER_HIT_FRAC * eh;
+          s.hp -= laserHitFrac * eh;
         }
       } else if (boss.type === 'orbitalSniper') {
         boss.laserTimer += DT * 1000;
         if (boss.laserTimer >= BOSS_TYPES.orbitalSniper.laserInterval) {
           boss.laserTimer = 0;
-          s.hp -= LASER_HIT_FRAC * eh;
+          s.hp -= laserHitFrac * eh;
         }
       } else if (boss.type === 'starSaber') {
         const t = BOSS_TYPES.starSaber;
@@ -371,7 +422,7 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
           boss.laserTimer += DT * 1000;
           if (boss.laserTimer >= t.laserIntervalDuringBurst) {
             boss.laserTimer = 0;
-            s.hp -= STAR_SABER_LASER_HIT_FRAC * eh;
+            s.hp -= starSaberLaserHitFrac * eh;
           }
         }
         if (boss.burstTimer >= t.laserBurstInterval) {
@@ -383,7 +434,7 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
         boss.laserTimer += DT * 1000;
         if (boss.laserTimer >= t.laserInterval) {
           boss.laserTimer = 0;
-          s.hp -= LASER_HIT_FRAC * eh * t.laserDamageMultiplier;
+          s.hp -= dreadnoughtLaserHitFrac * eh * t.laserDamageMultiplier;
         }
         // HP 半減時に敵の同時スポーン数を 2 倍 (一度だけ)
         if (!boss.halfSpawned && boss.hp / boss.maxHp <= 0.5) {
@@ -394,12 +445,14 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       if (boss.hp <= 0) {
         boss = null;
         // 次のボス: 出現までの時間を設定値の appearSeconds でリセット
-        bossTimer = bossIndex < st.bosses.length ? st.bosses[bossIndex].appearSeconds * 1000 : 0;
-        for (let i = 0; i < BOSS.itemCount; i++) {
-          totalItems += 1;
-          score += SCORE_PER_ITEM;
-          applyItem(rollItemKind(rng() * 100), s, hpGain);
-        }
+          bossTimer = bossIndex < st.bosses.length ? st.bosses[bossIndex].appearSeconds * 1000 : 0;
+          itemAccumulator += BOSS.itemCount * getPickupFrac(liveCount);
+          while (itemAccumulator >= 1) {
+            itemAccumulator -= 1;
+            totalItems += 1;
+            score += SCORE_PER_ITEM;
+            applyItem(rollItemKind(rng() * 100), s, hpGain);
+          }
         if (bossIndex >= st.bosses.length) {
           cleared = true;
           break;
@@ -408,6 +461,12 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
     }
 
     minHp = Math.min(minHp, s.hp);
+    if (debug && (t - debugLastT) >= 5) {
+      debugLastT = t;
+      console.log(
+        `  t=${t.toFixed(1)}s hp=${s.hp.toFixed(0)} (max=${s.hp > 0 ? 'live' : 'dead'}) live=${liveCount.toFixed(1)} boss=${boss ? boss.type : '-'} bossHp=${boss ? (boss.hp / boss.maxHp).toFixed(2) : '-'}`,
+      );
+    }
     if (s.hp <= 0) break;
     t += DT;
   }

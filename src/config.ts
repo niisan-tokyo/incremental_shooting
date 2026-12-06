@@ -390,12 +390,12 @@ export const STAGES: Record<StageId, StageConfig> = {
     id: 'stage4',
     name: 'Stage 4',
     enemyBaseHp: 10,
-    enemyHpStep: 10,
-    enemyHpStepSeconds: 40,
-    spawnInterval: 600,
+    enemyHpStep: 6,
+    enemyHpStepSeconds: 15,
+    spawnInterval: 800,
     spawnStepSeconds: 50,
     spawnRateStep: 0.35,
-    spawnCount: 4,
+    spawnCount: 6,
     // 出現率は stage3 と同じ
     spawnRates: {
       missile: 770,
