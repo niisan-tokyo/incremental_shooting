@@ -8,10 +8,13 @@
 // パラメータの影響を確認するための目安。変更後の影響を見る場合は src/config.ts の数値を変更して再実行する。
 //
 // モデルの前提 (config に含まれない・このファイル冒頭で調整可能):
-//   HIT_FRAC       通常敵接触時の命中確率 (プレイヤーの回避を 50% と仮定)
-//   LASER_HIT_FRAC ボスの laser の命中確率 (90% 回避, 10 回に 1 回命中)
-//   NO_PEN_GAP     貫通なしのとき、ボスに届く DPS の比率
-//   DT / MAX_TIME / SEEDS シミュレーションのステップ・上限・乱数シード
+//   HIT_FRAC                 通常敵接触時の命中確率 (プレイヤーの回避を 50% と仮定)
+//   LASER_HIT_FRAC           ボスの laser の命中確率 (90% 回避, 10 回に 1 回命中)
+//   MINION_LASER_HIT_FRAC    雑魚敵 (stinger/gunship) の laser の命中確率 (10% 命中)
+//   STAR_SABER_LASER_HIT_FRAC スターセイバーの laser の命中確率 (100% 回避で 0%)
+//   NO_PEN_GAP               貫通なしのとき、ボスに届く DPS の比率
+//   MAX_LIVE_ENEMIES         生息敵数の上限 (雑魚敵 laser の計算で数値を安定させるため)
+//   DT / MAX_TIME / SEEDS    シミュレーションのステップ・上限・乱数シード
 
 import {
   STAGES,
@@ -41,7 +44,10 @@ import type { ItemKind } from '../src/entities/Item';
 // ---------- モデル前提 (調整可能) ----------
 const HIT_FRAC = 0.5; // 通常敵がプレイヤーに接触したときの命中確率 (50% 回避)
 const LASER_HIT_FRAC = 0.1; // ボスの laser の命中確率 (90% 回避, 10 回に 1 回命中)
+const MINION_LASER_HIT_FRAC = 0.1; // 雑魚敵 (stinger/gunship) の laser の命中確率 (10% 命中)
+const STAR_SABER_LASER_HIT_FRAC = 0; // スターセイバーの laser は命中しない (回避 100%)
 const NO_PEN_GAP = 0.15; // 貫通なしのとき、ボスに届く DPS の比率
+const MAX_LIVE_ENEMIES = 100; // 生息敵数の上限 (雑魚敵 laser の計算を安定させるため)
 const DT = 0.1; // シミュレーションのステップ (秒)
 const MAX_TIME = 1500; // シミュレーションの上限時間 (秒)
 const SEEDS = [1, 2, 3, 4, 5];
@@ -71,6 +77,17 @@ const SCENARIOS: Record<string, Purchases> = {
     spread: 1,
     penetrate: 1,
     drone: 1,
+    itemRange: 1,
+  },
+  // stage4 クリア判定用 (最終ステージの想定強化構成。必要に応じて調整)
+  'stage4 loadout': {
+    attackPower: 14,
+    hp: 14,
+    attackInterval: 12, // lv13 (レベル = 1 + 購入回数)
+    speed: 10,
+    spread: 2,
+    penetrate: 1,
+    drone: 2,
     itemRange: 1,
   },
 };
@@ -143,12 +160,13 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   const drone = purchases.drone ?? 0;
   // itemRange はシミュレーションで「全アイテム回収」を前提しているため無効 (実測では取得範囲が広がるだけ)
 
-  // 初期値は MainScene.restart() と一致 (攻撃間隔・速度レベルの初期値 = 1 + 購入回数)
+  // 初期値は MainScene.restart() と一致 (攻撃間隔・速度レベルの初期値 = 1 + 購入回数)。
+  // 初期 HP も MainScene と一致 (PLAYER.baseHp + hp 購入回数)
   const s: PlayerState = {
     attack: PLAYER.baseAttack,
     ai: 1 + aiPurchases,
     speed: 1 + speedPurchases,
-    hp: PLAYER.baseHp,
+    hp: PLAYER.baseHp + hpPurchases,
     size: BULLET.baseSize,
     maxAi: PLAYER.maxAttackIntervalLevel + aiPurchases,
     maxSpeed: PLAYER.maxSpeedLevel + speedPurchases,
@@ -165,8 +183,11 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
         maxHp: number;
         laserTimer: number; // ms
         burstTimer: number; // ms
+        halfSpawned: boolean; // dreadnought の HP 半減で spawn を 2 倍したか (一度だけ)
       }
     | null = null;
+  // 敵の同時出現数の倍率 (dreadnought が HP 半減時に一度だけ 2 にする)
+  let spawnMultiplier = 1;
   let score = 0;
   let t = 0;
   let difficultyTime = 0; // 難易度上昇の経過時間 (秒)。ボス出現中は固定 (MainScene.updateDifficulty と一致)
@@ -174,7 +195,7 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
   let peakDps = 0;
   let totalKills = 0;
   let totalItems = 0;
-  let minHp = 1;
+  let minHp = s.hp;
 
   while (t < MAX_TIME && !cleared) {
     // 敵 HP と生成レート (難易度上昇)。ボス出現中は固定 (MainScene.updateDifficulty と一致)
@@ -186,7 +207,7 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       DIFFICULTY.minSpawnInterval,
       st.spawnInterval / Math.pow(1 + st.spawnRateStep, sl),
     );
-    const spawnRate = st.spawnCount / (spawnInterval / 1000);
+    const spawnRate = (st.spawnCount * spawnMultiplier) / (spawnInterval / 1000);
 
     // プレイヤー DPS
     const apow = getAttackPower(ap, s.attack);
@@ -222,7 +243,8 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
       fGunship * GUNSHIP.itemCount;
 
     // 召喚敵 (ボスの召喚を安定レートに近似。数々はボスの HP 減少分に応じて 最小〜最大の間で変動)
-    // 注: 召喚敵自身が発射する laser のダメージはシミュレーションに含めていない (将来拡張)
+    // 注: 召喚敵自身が発射する laser のダメージはシミュレーションに含めていない (将来拡張)。
+    // 出現した雑魚敵 (stinger/gunship) の laser は後述の liveCount でモデル化している。
     let summonRate = 0; // 召喚敵/秒
     let summonHp = 0; // 召喚敵 1 体の HP
     let summonScoreBase = 0; // 召喚敵 1体のスコア基準値
@@ -285,6 +307,21 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
     const excess = Math.max(0, totalRate - killRate);
     s.hp -= excess * HIT_FRAC * effectiveAvgHp * DT;
 
+    // 雑魚敵 (stinger/gunship) が発射する laser のダメージ。
+    // 生息敵数は steady state (spawnRate / killRate) で近似し、上限でキャップ。
+    // 各種の生息数は出現率の割合で分割する。
+    const liveCount = killRate > 0 ? Math.min(totalRate / killRate, MAX_LIVE_ENEMIES) : 0;
+    if (liveCount > 0) {
+      const liveStinger = liveCount * fStinger;
+      const liveGunship = liveCount * fGunship;
+      const stingerLaserRate = liveStinger / (STINGER.laserInterval / 1000); // 発射数 / 秒
+      const gunshipLaserRate = liveGunship / (GUNSHIP.laserInterval / 1000); // 発射数 / 秒
+      const minionLaserDps =
+        stingerLaserRate * MINION_LASER_HIT_FRAC * (eh * STINGER.hpMultiplier) +
+        gunshipLaserRate * MINION_LASER_HIT_FRAC * (eh * GUNSHIP.hpMultiplier);
+      s.hp -= minionLaserDps * DT;
+    }
+
     // 撃破敵からのアイテムドロップ (出現構成比率で加重)
     itemAccumulator += kills * combinedItemsPerKill;
     while (itemAccumulator >= 1) {
@@ -301,9 +338,10 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
         const bossConfig = st.bosses[bossIndex];
         const t = BOSS_TYPES[bossConfig.type];
         const hp = eh * t.hpMultiplier * bossConfig.hpMultiplier;
-        boss = { type: bossConfig.type, hp, maxHp: hp, laserTimer: 0, burstTimer: 0 };
+        boss = { type: bossConfig.type, hp, maxHp: hp, laserTimer: 0, burstTimer: 0, halfSpawned: false };
         bossIndex += 1;
         bossTimer = 0;
+        spawnMultiplier = 1;
       }
     }
 
@@ -333,12 +371,24 @@ export function simulate(stageId: StageId, purchases: Purchases, seed: number): 
           boss.laserTimer += DT * 1000;
           if (boss.laserTimer >= t.laserIntervalDuringBurst) {
             boss.laserTimer = 0;
-            s.hp -= LASER_HIT_FRAC * eh;
+            s.hp -= STAR_SABER_LASER_HIT_FRAC * eh;
           }
         }
         if (boss.burstTimer >= t.laserBurstInterval) {
           boss.burstTimer = 0;
           boss.laserTimer = 0;
+        }
+      } else if (boss.type === 'dreadnought') {
+        const t = BOSS_TYPES.dreadnought;
+        boss.laserTimer += DT * 1000;
+        if (boss.laserTimer >= t.laserInterval) {
+          boss.laserTimer = 0;
+          s.hp -= LASER_HIT_FRAC * eh * t.laserDamageMultiplier;
+        }
+        // HP 半減時に敵の同時スポーン数を 2 倍 (一度だけ)
+        if (!boss.halfSpawned && boss.hp / boss.maxHp <= 0.5) {
+          boss.halfSpawned = true;
+          spawnMultiplier = 2;
         }
       }
       if (boss.hp <= 0) {

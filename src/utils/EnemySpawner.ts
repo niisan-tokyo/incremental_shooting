@@ -26,6 +26,7 @@ export class EnemySpawner {
   private spawnLevel = 0;
   private difficultyTime = 0; // 開始(再開始)からの経過時間 (ms)
   private spawnTimer = 0;
+  private spawnCountMultiplier = 1; // 同時出現数の倍率 (dreadnought が HP 半減時に 2 にする)
 
   constructor(
     private scene: Phaser.Scene,
@@ -53,6 +54,12 @@ export class EnemySpawner {
     this.spawnLevel = 0;
     this.difficultyTime = 0;
     this.spawnTimer = 0;
+    this.spawnCountMultiplier = 1;
+  }
+
+  // 同時出現数の倍率を設定 (dreadnought が HP 半減時に一度だけ呼ぶ)
+  setSpawnCountMultiplier(multiplier: number): void {
+    this.spawnCountMultiplier = multiplier;
   }
 
   // 難易度上昇 (ボス出現中は停止) と一定間隔での敵生成
@@ -63,7 +70,8 @@ export class EnemySpawner {
     this.spawnTimer += delta;
     if (this.spawnTimer >= this.currentSpawnInterval) {
       this.spawnTimer = 0;
-      for (let i = 0; i < this.stage.spawnCount; i++) {
+      const count = this.stage.spawnCount * this.spawnCountMultiplier;
+      for (let i = 0; i < count; i++) {
         this.spawnEnemy();
       }
     }

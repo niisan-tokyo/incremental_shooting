@@ -5,10 +5,12 @@ import { Enemy } from './Enemy';
 // シーン側への callbacks。ボスは laser / 敵の生成などの副作用を直接行わず、
 // この callbacks 経由でシーンに委譲する。
 export interface BossCallbacks {
-  // (x, y) に速度 (vx, vy)・指定ダメージのレーザーを生成
-  fireLaser: (x: number, y: number, vx: number, vy: number, damage: number) => void;
+  // (x, y) に速度 (vx, vy)・指定ダメージのレーザーを生成 (半径は BOSS.laserRadius がデフォルト)
+  fireLaser: (x: number, y: number, vx: number, vy: number, damage: number, radius?: number) => void;
   spawnStinger: () => void;
   spawnGunship: () => void;
+  // 敵の同時出現数を倍率倍にする (dreadnought が HP 半減時に一度だけ呼ぶ)
+  setSpawnCountMultiplier: (multiplier: number) => void;
 }
 
 /**

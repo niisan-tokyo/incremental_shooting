@@ -42,6 +42,7 @@ import { Boss, BossCallbacks } from '../entities/Boss';
 import { SwarmNest } from '../entities/SwarmNest';
 import { OrbitalSniper } from '../entities/OrbitalSniper';
 import { StarSaber } from '../entities/StarSaber';
+import { Dreadnought } from '../entities/Dreadnought';
 import { Laser } from '../entities/Laser';
 import { Item, ItemKind } from '../entities/Item';
 import { Drone } from '../entities/Drone';
@@ -141,9 +142,10 @@ export class MainScene extends Phaser.Scene {
     this.spawner = new EnemySpawner(this, this.enemies, this.stage);
     // ボスの攻撃 / 召喚の副作用 (レーザー生成・敵召喚) をシーンに委譲する callbacks
     this.bossCallbacks = {
-      fireLaser: (x, y, vx, vy, damage) => this.spawnLaserAt(x, y, vx, vy, damage),
+      fireLaser: (x, y, vx, vy, damage, radius) => this.spawnLaserAt(x, y, vx, vy, damage, radius),
       spawnStinger: () => this.spawner.spawnStinger(),
       spawnGunship: () => this.spawner.spawnSummonedGunship(),
+      setSpawnCountMultiplier: (multiplier) => this.spawner.setSpawnCountMultiplier(multiplier),
     };
 
     // ドローンは自機の生成位置から追加 (数量は購入回数)
@@ -552,6 +554,8 @@ export class MainScene extends Phaser.Scene {
         return new OrbitalSniper(this, x, y, hp, this.stage, this.bossCallbacks);
       case 'starSaber':
         return new StarSaber(this, x, y, hp, this.stage, this.bossCallbacks);
+      case 'dreadnought':
+        return new Dreadnought(this, x, y, hp, this.stage, this.bossCallbacks);
     }
   }
 
@@ -590,8 +594,8 @@ export class MainScene extends Phaser.Scene {
     this.spawnLaserAt(x, y, Math.cos(angle) * BOSS.laserSpeed, Math.sin(angle) * BOSS.laserSpeed, damage);
   }
 
-  private spawnLaserAt(x: number, y: number, vx: number, vy: number, damage: number): void {
-    const laser = new Laser(this, x, y, vx, vy, damage);
+  private spawnLaserAt(x: number, y: number, vx: number, vy: number, damage: number, radius?: number): void {
+    const laser = new Laser(this, x, y, vx, vy, damage, radius);
     this.lasers.add(laser, true);
   }
 

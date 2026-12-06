@@ -7,6 +7,7 @@ import { Boss, type BossCallbacks } from '../../src/entities/Boss';
 import { SwarmNest } from '../../src/entities/SwarmNest';
 import { OrbitalSniper } from '../../src/entities/OrbitalSniper';
 import { StarSaber } from '../../src/entities/StarSaber';
+import { Dreadnought } from '../../src/entities/Dreadnought';
 import { STAGES, BOSS, BOSS_TYPES, type StageConfig } from '../../src/config';
 
 // ボスを実際に生成し、callbacks をモックして返す
@@ -18,9 +19,10 @@ function createBoss(
   const fireLaser = vi.fn();
   const spawnStinger = vi.fn();
   const spawnGunship = vi.fn();
-  const callbacks: BossCallbacks = { fireLaser, spawnStinger, spawnGunship };
+  const setSpawnCountMultiplier = vi.fn();
+  const callbacks: BossCallbacks = { fireLaser, spawnStinger, spawnGunship, setSpawnCountMultiplier };
   const boss = new Ctor({} as any, 100, 100, hp, stage, callbacks);
-  return { boss, fireLaser, spawnStinger, spawnGunship };
+  return { boss, fireLaser, spawnStinger, spawnGunship, setSpawnCountMultiplier };
 }
 
 describe('Boss', () => {
@@ -141,6 +143,73 @@ describe('Boss', () => {
       boss.move(1000, 0, 0);
       expect(boss.x).toBe(x0);
       expect(boss.y).toBe(y0);
+    });
+  });
+
+  describe('Dreadnought', () => {
+    it('laserInterval ごとにランダム位置から laser を 1 発射する', () => {
+      const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.update(499, 0, 0, 1);
+      expect(fireLaser).not.toHaveBeenCalled();
+      boss.update(1, 0, 0, 1);
+      expect(fireLaser).toHaveBeenCalledTimes(1);
+    });
+
+    it('発射点はボスの半径以内にある', () => {
+      const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.update(500, 0, 0, 1);
+      const [args] = fireLaser.mock.calls as Array<[number, number, number, number, number, number]>;
+      expect(Math.hypot(args[0] - boss.x, args[1] - boss.y)).toBeLessThanOrEqual(boss.radius + 1e-6);
+    });
+
+    it('速度は BOSS.laserSpeed * laserSpeedMultiplier (半速)', () => {
+      const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.update(500, 0, 0, 1);
+      const [args] = fireLaser.mock.calls as Array<[number, number, number, number, number, number]>;
+      const speed = Math.hypot(args[2], args[3]);
+      expect(speed).toBeCloseTo(BOSS.laserSpeed * BOSS_TYPES.dreadnought.laserSpeedMultiplier, 6);
+    });
+
+    it('半径は BOSS.laserRadius * laserRadiusMultiplier (10 倍)', () => {
+      const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.update(500, 0, 0, 1);
+      const [args] = fireLaser.mock.calls as Array<[number, number, number, number, number, number]>;
+      expect(args[5]).toBeCloseTo(BOSS.laserRadius * BOSS_TYPES.dreadnought.laserRadiusMultiplier, 6);
+    });
+
+    it('ダメージは敵HP * laserDamageMultiplier (4 倍)', () => {
+      const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.update(500, 0, 0, 10); // enemyHp = 10
+      const [args] = fireLaser.mock.calls as Array<[number, number, number, number, number, number]>;
+      expect(args[4]).toBeCloseTo(10 * BOSS_TYPES.dreadnought.laserDamageMultiplier, 6);
+    });
+
+    it('レーザーは自機 (playerX/playerY) に向かって発射する', () => {
+      const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.update(500, 100, 100, 1);
+      const [args] = fireLaser.mock.calls as Array<[number, number, number, number, number, number]>;
+      // 発射点 (args[0], args[1]) からプレイヤー (100, 100) へ向かう方向と速度ベクトルの方向が一致
+      const dirX = 100 - args[0];
+      const dirY = 100 - args[1];
+      expect(Math.sign(args[2])).toBe(Math.sign(dirX) || 0);
+      expect(Math.sign(args[3])).toBe(Math.sign(dirY) || 0);
+    });
+
+    it('HP 半減時に一度だけ setSpawnCountMultiplier(2) を呼ぶ', () => {
+      const { boss, setSpawnCountMultiplier } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.hp = 49; // ratio = 0.49 <= 0.5
+      boss.update(1, 0, 0, 1);
+      expect(setSpawnCountMultiplier).toHaveBeenCalledTimes(1);
+      expect(setSpawnCountMultiplier).toHaveBeenCalledWith(2);
+      boss.update(1, 0, 0, 1);
+      expect(setSpawnCountMultiplier).toHaveBeenCalledTimes(1); // 2 回目は呼ばれない
+    });
+
+    it('HP 半減を超えていない限り setSpawnCountMultiplier を呼ばない', () => {
+      const { boss, setSpawnCountMultiplier } = createBoss(Dreadnought, STAGES.stage4, 100);
+      boss.hp = 51; // ratio = 0.51 > 0.5
+      boss.update(1, 0, 0, 1);
+      expect(setSpawnCountMultiplier).not.toHaveBeenCalled();
     });
   });
 });

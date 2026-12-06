@@ -1,58 +1,67 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH, GAME_HEIGHT, STAGES, StageId } from '../config';
+import { GAME_WIDTH, GAME_HEIGHT, STAGES, STAGE_ORDER, StageId } from '../config';
 import { CoinStore } from '../utils/CoinStore';
 import { StageStore } from '../utils/StageStore';
 import { resetAll } from '../utils/DebugTools';
 
-// タイトル画面。ステージ (stage1 / stage2 / stage3) を選択して START でゲームを開始する。
-// menu は [stage1, stage2, stage3, start, shop] の順。stage2 は stage1 クリアまで locked、stage3 は stage2 クリアまで locked。
-// メニューはマウスクリック (pointer の位置判定) とキー操作 (上/下 + Enter、1/2/3) で選択する
+// タイトル画面。ステージ (stage1 / stage2 / stage3 / stage4) を横アイコンで選択して START でゲームを開始する。
+// menu は [stage1, stage2, stage3, stage4, start, shop] の順。stage2 は stage1 クリアまで locked、stage3 は stage2 クリアまで、stage4 は stage3 クリアまで locked。
+// メニューはマウスクリック (pointer の位置判定) とキー操作 (左右 + Enter、1/2/3/4) で選択する。
+// ステージは STAGE_ORDER をもとに横に並ぶため、ステージを増やしても縦方向の幅は増えず、追加するだけで対応できる。
 const TITLE_Y = 90;
-const STAGE1_Y = 190;
-const STAGE2_Y = 260;
-const STAGE3_Y = 330;
-const SELECTED_Y = 375;
-const START_Y = 420;
-const SHOP_Y = 490;
+const STAGE_Y = 200;
+const SELECTED_Y = 300;
+const START_Y = 340;
+const SHOP_Y = 400;
 const COINS_Y = GAME_HEIGHT - 60;
 const RECT_WIDTH = 160;
 const RECT_HEIGHT = 44;
+const STAGE_BOX_WIDTH = 100;
+const STAGE_BOX_HEIGHT = 80;
+const STAGE_BOX_GAP = 20;
+const STAGE_COUNT = STAGE_ORDER.length;
+const STAGE_TOTAL_WIDTH = STAGE_COUNT * STAGE_BOX_WIDTH + (STAGE_COUNT - 1) * STAGE_BOX_GAP;
+const STAGE_START_X = (GAME_WIDTH - STAGE_TOTAL_WIDTH) / 2;
 
-type MenuId = 'stage1' | 'stage2' | 'stage3' | 'start' | 'shop';
+function stageBoxX(index: number): number {
+  return STAGE_START_X + STAGE_BOX_WIDTH / 2 + index * (STAGE_BOX_WIDTH + STAGE_BOX_GAP);
+}
+
+type MenuId = 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'start' | 'shop';
 
 export class TitleScene extends Phaser.Scene {
   private titleText!: Phaser.GameObjects.Text;
-  private stage1Text!: Phaser.GameObjects.Text;
-  private stage2Text!: Phaser.GameObjects.Text;
-  private stage3Text!: Phaser.GameObjects.Text;
   private startText!: Phaser.GameObjects.Text;
   private shopText!: Phaser.GameObjects.Text;
   private coinsText!: Phaser.GameObjects.Text;
   private debugText!: Phaser.GameObjects.Text;
   private selectedStageText!: Phaser.GameObjects.Text;
-  private lockText!: Phaser.GameObjects.Text;
-  private lockText3!: Phaser.GameObjects.Text;
-  private stage1Rect!: Phaser.GameObjects.Rectangle;
-  private stage2Rect!: Phaser.GameObjects.Rectangle;
-  private stage3Rect!: Phaser.GameObjects.Rectangle;
+  private stageRects: Phaser.GameObjects.Rectangle[] = [];
+  private stageTexts: Phaser.GameObjects.Text[] = [];
+  private stageLockTexts: Phaser.GameObjects.Text[] = [];
   private startRect!: Phaser.GameObjects.Rectangle;
   private shopRect!: Phaser.GameObjects.Rectangle;
-  private menu: Array<{ id: MenuId; y: number }> = [
-    { id: 'stage1', y: STAGE1_Y },
-    { id: 'stage2', y: STAGE2_Y },
-    { id: 'stage3', y: STAGE3_Y },
-    { id: 'start', y: START_Y },
-    { id: 'shop', y: SHOP_Y },
+  private menu: Array<{ id: MenuId; x: number; y: number; w: number; h: number }> = [
+    ...STAGE_ORDER.map((id, i) => ({
+      id,
+      x: stageBoxX(i),
+      y: STAGE_Y,
+      w: STAGE_BOX_WIDTH,
+      h: STAGE_BOX_HEIGHT,
+    })),
+    { id: 'start', x: GAME_WIDTH / 2, y: START_Y, w: RECT_WIDTH, h: RECT_HEIGHT },
+    { id: 'shop', x: GAME_WIDTH / 2, y: SHOP_Y, w: RECT_WIDTH, h: RECT_HEIGHT },
   ];
   private selected = 0; // menu 中の選択インデックス
   private selectedStage: StageId = 'stage1'; // START で開始するステージ
   private keys!: {
-    up: Phaser.Input.Keyboard.Key;
-    down: Phaser.Input.Keyboard.Key;
+    left: Phaser.Input.Keyboard.Key;
+    right: Phaser.Input.Keyboard.Key;
     enter: Phaser.Input.Keyboard.Key;
     one: Phaser.Input.Keyboard.Key;
     two: Phaser.Input.Keyboard.Key;
     three: Phaser.Input.Keyboard.Key;
+    four: Phaser.Input.Keyboard.Key;
     reset: Phaser.Input.Keyboard.Key;
   };
 
@@ -61,6 +70,10 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    // create() が再スタート (scene.start) でも再度呼ばれるため、前回-boot で作った
+    // オブジェクトを破棄し配列をリセットする。否则古いオブジェクトのテクスチャは
+    // 消えているのに配列から参照され、updateSelection() でクラッシュする。
+    this.destroyObjects();
     this.titleText = this.add.text(GAME_WIDTH / 2, TITLE_Y, 'SHOOTING GAME', {
       fontFamily: 'monospace',
       fontSize: '40px',
@@ -68,26 +81,30 @@ export class TitleScene extends Phaser.Scene {
     });
     this.titleText.setOrigin(0.5, 0.5);
 
-    this.stage1Text = this.add.text(GAME_WIDTH / 2, STAGE1_Y, STAGES.stage1.name, {
-      fontFamily: 'monospace',
-      fontSize: '28px',
-      color: '#ffffff',
-    });
-    this.stage1Text.setOrigin(0.5, 0.5);
+    // ステージアイコン (横に並ぶ)。番号 = ステージ番号 (STAGE_ORDER のインデックス + 1)
+    STAGE_ORDER.forEach((id, i) => {
+      const x = stageBoxX(i);
+      const rect = this.add.rectangle(x, STAGE_Y, STAGE_BOX_WIDTH, STAGE_BOX_HEIGHT, 0x333355, 0.3);
+      rect.setOrigin(0.5, 0.5);
+      this.stageRects.push(rect);
 
-    this.stage2Text = this.add.text(GAME_WIDTH / 2, STAGE2_Y, STAGES.stage2.name, {
-      fontFamily: 'monospace',
-      fontSize: '28px',
-      color: '#ffffff',
-    });
-    this.stage2Text.setOrigin(0.5, 0.5);
+      const text = this.add.text(x, STAGE_Y, String(i + 1), {
+        fontFamily: 'monospace',
+        fontSize: '36px',
+        color: '#ffffff',
+      });
+      text.setOrigin(0.5, 0.5);
+      this.stageTexts.push(text);
 
-    this.stage3Text = this.add.text(GAME_WIDTH / 2, STAGE3_Y, STAGES.stage3.name, {
-      fontFamily: 'monospace',
-      fontSize: '28px',
-      color: '#ffffff',
+      const lockText = this.add.text(x, STAGE_Y + 24, 'LOCKED', {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        color: '#ff4444',
+      });
+      lockText.setOrigin(0.5, 0.5);
+      lockText.setVisible(false);
+      this.stageLockTexts.push(lockText);
     });
-    this.stage3Text.setOrigin(0.5, 0.5);
 
     this.startText = this.add.text(GAME_WIDTH / 2, START_Y, 'start', {
       fontFamily: 'monospace',
@@ -103,30 +120,10 @@ export class TitleScene extends Phaser.Scene {
     });
     this.shopText.setOrigin(0.5, 0.5);
 
-    this.stage1Rect = this.add.rectangle(GAME_WIDTH / 2, STAGE1_Y, RECT_WIDTH, RECT_HEIGHT, 0x333355, 0.3);
-    this.stage2Rect = this.add.rectangle(GAME_WIDTH / 2, STAGE2_Y, RECT_WIDTH, RECT_HEIGHT, 0x333355, 0.3);
-    this.stage3Rect = this.add.rectangle(GAME_WIDTH / 2, STAGE3_Y, RECT_WIDTH, RECT_HEIGHT, 0x333355, 0.3);
     this.startRect = this.add.rectangle(GAME_WIDTH / 2, START_Y, RECT_WIDTH, RECT_HEIGHT, 0x333355, 0.3);
     this.shopRect = this.add.rectangle(GAME_WIDTH / 2, SHOP_Y, RECT_WIDTH, RECT_HEIGHT, 0x333355, 0.3);
-    this.stage1Rect.setOrigin(0.5, 0.5);
-    this.stage2Rect.setOrigin(0.5, 0.5);
-    this.stage3Rect.setOrigin(0.5, 0.5);
     this.startRect.setOrigin(0.5, 0.5);
     this.shopRect.setOrigin(0.5, 0.5);
-
-    this.lockText = this.add.text(GAME_WIDTH / 2 + RECT_WIDTH / 2 + 20, STAGE2_Y, 'LOCKED', {
-      fontFamily: 'monospace',
-      fontSize: '16px',
-      color: '#ff4444',
-    });
-    this.lockText.setOrigin(0, 0.5);
-
-    this.lockText3 = this.add.text(GAME_WIDTH / 2 + RECT_WIDTH / 2 + 20, STAGE3_Y, 'LOCKED', {
-      fontFamily: 'monospace',
-      fontSize: '16px',
-      color: '#ff4444',
-    });
-    this.lockText3.setOrigin(0, 0.5);
 
     this.selectedStageText = this.add.text(GAME_WIDTH / 2, SELECTED_Y, '', {
       fontFamily: 'monospace',
@@ -153,6 +150,30 @@ export class TitleScene extends Phaser.Scene {
     this.updateSelection();
   }
 
+  // 前回-boot で作成したオブジェクトをすべて破棄し、配列を空にする (シーン再スタート対策)
+  private destroyObjects(): void {
+    for (const rect of this.stageRects) {
+      rect.destroy();
+    }
+    for (const text of this.stageTexts) {
+      text.destroy();
+    }
+    for (const text of this.stageLockTexts) {
+      text.destroy();
+    }
+    if (this.startRect) this.startRect.destroy();
+    if (this.shopRect) this.shopRect.destroy();
+    if (this.titleText) this.titleText.destroy();
+    if (this.startText) this.startText.destroy();
+    if (this.shopText) this.shopText.destroy();
+    if (this.selectedStageText) this.selectedStageText.destroy();
+    if (this.coinsText) this.coinsText.destroy();
+    if (this.debugText) this.debugText.destroy();
+    this.stageRects = [];
+    this.stageTexts = [];
+    this.stageLockTexts = [];
+  }
+
   // タイトル画面左上に表示するデバッグコマンド一覧。
   // 現在のビルドで実行可能なものだけを表示 (開発環境限定のコイン追加は prod では省略)。
   private buildDebugCommands(): string[] {
@@ -169,10 +190,10 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     for (const item of this.menu) {
-      if (!this.isPointInRect(pointer.x, pointer.y, GAME_WIDTH / 2, item.y, RECT_WIDTH, RECT_HEIGHT)) {
+      if (!this.isPointInRect(pointer.x, pointer.y, item.x, item.y, item.w, item.h)) {
         continue;
       }
-      if (item.id === 'stage1' || item.id === 'stage2' || item.id === 'stage3') {
+      if (item.id === 'stage1' || item.id === 'stage2' || item.id === 'stage3' || item.id === 'stage4') {
         this.selectStage(item.id);
       } else if (item.id === 'start') {
         this.startGame(this.selectedStage);
@@ -183,6 +204,8 @@ export class TitleScene extends Phaser.Scene {
     }
   }
 
+  // create() がシーン再スタートでも再度呼ばれる。キーはシーン停止時にリセットされるため、
+  // 毎回新しくキーを追加して listener を設定する (重複しない)。
   private setupInput(): void {
     const keyboard = this.input.keyboard;
     if (!keyboard) {
@@ -191,28 +214,30 @@ export class TitleScene extends Phaser.Scene {
 
     const KeyCodes = Phaser.Input.Keyboard.KeyCodes;
     this.keys = {
-      up: keyboard.addKey(KeyCodes.UP),
-      down: keyboard.addKey(KeyCodes.DOWN),
+      left: keyboard.addKey(KeyCodes.LEFT),
+      right: keyboard.addKey(KeyCodes.RIGHT),
       enter: keyboard.addKey(KeyCodes.ENTER),
       one: keyboard.addKey(KeyCodes.ONE),
       two: keyboard.addKey(KeyCodes.TWO),
       three: keyboard.addKey(KeyCodes.THREE),
+      four: keyboard.addKey(KeyCodes.FOUR),
       reset: keyboard.addKey(KeyCodes.X),
     };
-    this.keys.up.on('down', () => this.moveSelection(-1));
-    this.keys.down.on('down', () => this.moveSelection(1));
+    this.keys.left.on('down', () => this.moveSelection(-1));
+    this.keys.right.on('down', () => this.moveSelection(1));
     this.keys.enter.on('down', () => this.confirm());
     this.keys.one.on('down', () => this.selectStage('stage1'));
     this.keys.two.on('down', () => this.selectStage('stage2'));
     this.keys.three.on('down', () => this.selectStage('stage3'));
+    this.keys.four.on('down', () => this.selectStage('stage4'));
     this.keys.reset.on('down', () => this.resetGame());
   }
 
-  // 選択 (stage1/stage2/stage3) はステージの選択、start/shop はそのまま実行
+  // 選択 (stage1/stage2/stage3/stage4) はステージの選択、start/shop はそのまま実行
   private confirm(): void {
     if (!this.scene.isActive('TitleScene')) return;
     const id = this.menu[this.selected].id;
-    if (id === 'stage1' || id === 'stage2' || id === 'stage3') {
+    if (id === 'stage1' || id === 'stage2' || id === 'stage3' || id === 'stage4') {
       if (!this.isRowEnabled(id)) return;
       this.selectStage(id);
     } else if (id === 'start') {
@@ -264,7 +289,7 @@ export class TitleScene extends Phaser.Scene {
   private setSelection(index: number): void {
     this.selected = index;
     const id = this.menu[index].id;
-    if (id === 'stage1' || id === 'stage2' || id === 'stage3') {
+    if (id === 'stage1' || id === 'stage2' || id === 'stage3' || id === 'stage4') {
       this.selectedStage = id;
     }
     this.updateSelection();
@@ -281,28 +306,20 @@ export class TitleScene extends Phaser.Scene {
   private updateSelection(): void {
     const selectedId = this.menu[this.selected].id;
 
-    this.stage1Rect.setAlpha(selectedId === 'stage1' ? 0.9 : 0.3);
-    this.stage1Text.setColor(selectedId === 'stage1' ? '#ffff44' : '#ffffff');
-
-    if (!this.isRowEnabled('stage2')) {
-      this.stage2Rect.setAlpha(0.15);
-      this.stage2Text.setColor('#666666');
-      this.lockText.setVisible(true);
-    } else {
-      this.stage2Rect.setAlpha(selectedId === 'stage2' ? 0.9 : 0.3);
-      this.stage2Text.setColor(selectedId === 'stage2' ? '#ffff44' : '#ffffff');
-      this.lockText.setVisible(false);
-    }
-
-    if (!this.isRowEnabled('stage3')) {
-      this.stage3Rect.setAlpha(0.15);
-      this.stage3Text.setColor('#666666');
-      this.lockText3.setVisible(true);
-    } else {
-      this.stage3Rect.setAlpha(selectedId === 'stage3' ? 0.9 : 0.3);
-      this.stage3Text.setColor(selectedId === 'stage3' ? '#ffff44' : '#ffffff');
-      this.lockText3.setVisible(false);
-    }
+    STAGE_ORDER.forEach((id, i) => {
+      const rect = this.stageRects[i];
+      const text = this.stageTexts[i];
+      const lockText = this.stageLockTexts[i];
+      if (!this.isRowEnabled(id)) {
+        rect.setAlpha(0.15);
+        text.setColor('#666666');
+        lockText.setVisible(true);
+      } else {
+        rect.setAlpha(selectedId === id ? 0.9 : 0.3);
+        text.setColor(selectedId === id ? '#ffff44' : '#ffffff');
+        lockText.setVisible(false);
+      }
+    });
 
     this.startRect.setAlpha(selectedId === 'start' ? 0.9 : 0.3);
     this.startText.setColor(selectedId === 'start' ? '#ffff44' : '#ffffff');

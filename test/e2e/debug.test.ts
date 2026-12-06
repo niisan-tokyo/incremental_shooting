@@ -56,8 +56,8 @@ describe('Debug features', () => {
     await sleep(100);
 
     const state = await getSceneState(page, 'TitleScene', (s) => {
-      const scene = s as { coinsText: { text: string }; lockText3: { visible: boolean } };
-      return { coins: scene.coinsText.text, stage3Locked: scene.lockText3.visible };
+      const scene = s as { coinsText: { text: string }; stageLockTexts: { visible: boolean }[] };
+      return { coins: scene.coinsText.text, stage3Locked: scene.stageLockTexts[2].visible };
     });
     expect(state.coins).toBe('Coins: 0');
     expect(state.stage3Locked).toBe(true);

@@ -21,7 +21,7 @@ describe('StageStore', () => {
   });
 
   it('無効な値 (未登録のID・空文字・非数値) は空文字として扱われる', () => {
-    for (const raw of ['stage4', '', 'abc', '123']) {
+    for (const raw of ['stage5', '', 'abc', '123']) {
       localStorage.setItem(STAGE.localStorageKey, raw);
       expect(StageStore.load()).toBe('');
     }
@@ -78,7 +78,15 @@ describe('StageStore', () => {
     expect(StageStore.isUnlocked('stage3')).toBe(true);
   });
 
-  it('STAGE_ORDER は [stage1, stage2, stage3] の順', () => {
-    expect(STAGE_ORDER).toEqual(['stage1', 'stage2', 'stage3']);
+  it('stage4 は stage3 クリア前に選択不可、クリア後に選択可能', () => {
+    expect(StageStore.isUnlocked('stage4')).toBe(false);
+    StageStore.save('stage1');
+    expect(StageStore.isUnlocked('stage4')).toBe(false);
+    StageStore.save('stage3');
+    expect(StageStore.isUnlocked('stage4')).toBe(true);
+  });
+
+  it('STAGE_ORDER は [stage1, stage2, stage3, stage4] の順', () => {
+    expect(STAGE_ORDER).toEqual(['stage1', 'stage2', 'stage3', 'stage4']);
   });
 });

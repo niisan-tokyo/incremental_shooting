@@ -75,7 +75,7 @@ export const GUNSHIP = {
   laserInterval: 250, // ms (ボスと同じレーザー発射間隔)
 };
 // ボスの種別。各ステージで `bosses` 配列の順序に出現する。
-export type BossType = 'swarmNest' | 'orbitalSniper' | 'starSaber';
+export type BossType = 'swarmNest' | 'orbitalSniper' | 'starSaber' | 'dreadnought';
 
 // ボスの共通設定 (種別ごとにない共通の値)
 export const BOSS = {
@@ -118,10 +118,18 @@ export interface StarSaberConfig extends BossTypeConfig {
   gunshipSummonMaxCount: number; // ガンシップ同時召喚数の上限
 }
 
+export interface DreadnoughtConfig extends BossTypeConfig {
+  laserInterval: number; // ms (レーザー発射間隔。一定。)
+  laserSpeedMultiplier: number; // レーザー速度倍率 (BOSS.laserSpeed に対する)
+  laserRadiusMultiplier: number; // レーザー半径倍率 (BOSS.laserRadius に対する)
+  laserDamageMultiplier: number; // レーザーダメージ倍率 (発射時の敵HP に対する)
+}
+
 export const BOSS_TYPES: {
   swarmNest: SwarmNestConfig;
   orbitalSniper: OrbitalSniperConfig;
   starSaber: StarSaberConfig;
+  dreadnought: DreadnoughtConfig;
 } = {
   // ミサイル発射艦-スウォームネスト (既存ボス)。両端から弾を発射し、HP低下とともに間隔が短縮される。
   swarmNest: {
@@ -159,6 +167,21 @@ export const BOSS_TYPES: {
     gunshipSummonInterval: 15000,
     gunshipSummonMinCount: 1,
     gunshipSummonMaxCount: 4,
+  },
+  // 惑星殲滅戦艦-ドレッドノート。最終ボス。
+  // 画面上半分で低速移動。通常ボスのレーザーの 10 倍の大きさ・半分の速度の弾を 500ms 間隔で
+  // ボスのランダムな位置から自機に向けて発射 (ダメージは通常の 4 倍)。
+  // HP が半減すると一度だけ敵の同時スポーン数を 2 倍にする。
+  dreadnought: {
+    name: '惑星殲滅戦艦-ドレッドノート',
+    hpMultiplier: 500,
+    sizeMultiplier: 5,
+    scaleX: 1,
+    scaleY: 1,
+    laserInterval: 500,
+    laserSpeedMultiplier: 0.5,
+    laserRadiusMultiplier: 10,
+    laserDamageMultiplier: 4,
   },
 };
 
@@ -284,7 +307,7 @@ export interface StageConfig {
   bossLaserMinInterval: number; // スウォームネストの攻撃頻度 (発射間隔の下限, ms)
 }
 
-export type StageId = 'stage1' | 'stage2' | 'stage3';
+export type StageId = 'stage1' | 'stage2' | 'stage3' | 'stage4';
 
 // ステージの定義 (順序が重要: stage2 は stage1 クリア後に選択可能)
 export const STAGES: Record<StageId, StageConfig> = {
@@ -363,10 +386,37 @@ export const STAGES: Record<StageId, StageConfig> = {
     bossLaserBaseInterval: 1000,
     bossLaserMinInterval: 100,
   },
+  stage4: {
+    id: 'stage4',
+    name: 'Stage 4',
+    enemyBaseHp: 10,
+    enemyHpStep: 10,
+    enemyHpStepSeconds: 40,
+    spawnInterval: 600,
+    spawnStepSeconds: 50,
+    spawnRateStep: 0.35,
+    spawnCount: 4,
+    // 出現率は stage3 と同じ
+    spawnRates: {
+      missile: 770,
+      heavyMissile: 100,
+      stinger: 100,
+      gunship: 30,
+    },
+    bosses: [
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 60 },
+      { type: 'orbitalSniper', hpMultiplier: 2, appearSeconds: 60 },
+      { type: 'swarmNest', hpMultiplier: 3, appearSeconds: 60 },
+      { type: 'starSaber', hpMultiplier: 2, appearSeconds: 100 },
+      { type: 'dreadnought', hpMultiplier: 1, appearSeconds: 30 },
+    ],
+    bossLaserBaseInterval: 800,
+    bossLaserMinInterval: 80,
+  },
 };
 
 // ステージの表示・選択順
-export const STAGE_ORDER: StageId[] = ['stage1', 'stage2', 'stage3'];
+export const STAGE_ORDER: StageId[] = ['stage1', 'stage2', 'stage3', 'stage4'];
 
 
 

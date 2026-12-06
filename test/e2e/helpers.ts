@@ -5,12 +5,16 @@
 import type { Page } from 'puppeteer';
 import { StageId } from '../../src/config';
 
-// タイトル画面のボタン位置 (TitleScene: x = 240)
-export const STAGE1_BTN = { x: 240, y: 190 };
-export const STAGE2_BTN = { x: 240, y: 260 };
-export const STAGE3_BTN = { x: 240, y: 330 };
-export const START_BTN = { x: 240, y: 420 };
-export const SHOP_BTN = { x: 240, y: 490 };
+// タイトル画面のボタン位置 (TitleScene)。
+// ステージは横に並ぶ (STAGE_BOX_WIDTH=100, STAGE_BOX_GAP=20, 全幅 460px 中心配置):
+// stage1=(60,200) / stage2=(180,200) / stage3=(300,200) / stage4=(420,200)。
+// start / shop は中央 (x=240) に縦に並ぶ。
+export const STAGE1_BTN = { x: 60, y: 200 };
+export const STAGE2_BTN = { x: 180, y: 200 };
+export const STAGE3_BTN = { x: 300, y: 200 };
+export const STAGE4_BTN = { x: 420, y: 200 };
+export const START_BTN = { x: 240, y: 340 };
+export const SHOP_BTN = { x: 240, y: 400 };
 
 export async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -131,7 +135,11 @@ export async function startGame(page: Page): Promise<void> {
 
 // タイトル画面のステージボタンをクリックしてステージを選択
 export async function selectStage(page: Page, stageId: StageId): Promise<void> {
-  const btn = stageId === 'stage1' ? STAGE1_BTN : stageId === 'stage2' ? STAGE2_BTN : STAGE3_BTN;
+  const btn =
+    stageId === 'stage1' ? STAGE1_BTN :
+    stageId === 'stage2' ? STAGE2_BTN :
+    stageId === 'stage3' ? STAGE3_BTN :
+    STAGE4_BTN;
   await slowClick(page, btn.x, btn.y);
   await sleep(100);
 }

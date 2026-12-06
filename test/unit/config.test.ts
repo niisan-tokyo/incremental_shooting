@@ -84,8 +84,8 @@ describe('ITEM weights', () => {
 });
 
 describe('STAGES', () => {
-  it('STAGE_ORDER は [stage1, stage2, stage3] の順', () => {
-    expect(STAGE_ORDER).toEqual(['stage1', 'stage2', 'stage3']);
+  it('STAGE_ORDER は [stage1, stage2, stage3, stage4] の順', () => {
+    expect(STAGE_ORDER).toEqual(['stage1', 'stage2', 'stage3', 'stage4']);
   });
 
   it('stage1 の設定値 (生値)', () => {
@@ -127,6 +127,14 @@ describe('STAGES', () => {
       { type: 'orbitalSniper', hpMultiplier: 1, appearSeconds: 110 },
       { type: 'starSaber', hpMultiplier: 1.5, appearSeconds: 110 },
     ]);
+    // stage4: スウォームネスト → オービタルスナイパー (HP×2) → スウォームネスト (HP×3) → スターセイバー (HP×2) → ドレッドノート
+    expect(STAGES.stage4.bosses).toEqual([
+      { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 60 },
+      { type: 'orbitalSniper', hpMultiplier: 2, appearSeconds: 60 },
+      { type: 'swarmNest', hpMultiplier: 3, appearSeconds: 60 },
+      { type: 'starSaber', hpMultiplier: 2, appearSeconds: 100 },
+      { type: 'dreadnought', hpMultiplier: 1, appearSeconds: 30 },
+    ]);
   });
 
   it('stage2 は stage1 より難易度が高い (基本パラメータが厳しい)', () => {
@@ -147,6 +155,38 @@ describe('STAGES', () => {
     // ボスの攻撃頻度 (短ければ難しい)
     expect(s2.bossLaserBaseInterval).toBeLessThan(s1.bossLaserBaseInterval);
     expect(s2.bossLaserMinInterval).toBeLessThan(s1.bossLaserMinInterval);
+  });
+
+  it('stage4 の設定値 (生値)', () => {
+    const s = STAGES.stage4;
+    expect(s.id).toBe('stage4');
+    expect(s.name).toBe('Stage 4');
+    expect(s.enemyBaseHp).toBe(10);
+    expect(s.enemyHpStep).toBe(10);
+    expect(s.enemyHpStepSeconds).toBe(40);
+    expect(s.spawnInterval).toBe(600);
+    expect(s.spawnStepSeconds).toBe(50);
+    expect(s.spawnRateStep).toBe(0.35);
+    expect(s.spawnCount).toBe(4);
+    expect(s.bossLaserBaseInterval).toBe(800);
+    expect(s.bossLaserMinInterval).toBe(80);
+  });
+
+  it('stage4 は stage3 より難易度が高い (基本パラメータが厳しい)', () => {
+    const s3 = STAGES.stage3;
+    const s4 = STAGES.stage4;
+    expect(s4.id).toBe('stage4');
+    expect(s4.name).toBe('Stage 4');
+    // 敵の初期体力・上昇量
+    expect(s4.enemyBaseHp).toBeGreaterThan(s3.enemyBaseHp);
+    expect(s4.enemyHpStep).toBeGreaterThan(s3.enemyHpStep);
+    expect(s4.enemyHpStepSeconds).toBeLessThan(s3.enemyHpStepSeconds);
+    // 出現頻度 (短間隔・速い上昇)
+    expect(s4.spawnInterval).toBeLessThan(s3.spawnInterval);
+    expect(s4.spawnStepSeconds).toBeLessThan(s3.spawnStepSeconds);
+    // ボスの攻撃頻度 (短ければ難しい)
+    expect(s4.bossLaserBaseInterval).toBeLessThan(s3.bossLaserBaseInterval);
+    expect(s4.bossLaserMinInterval).toBeLessThan(s3.bossLaserMinInterval);
   });
 
   // 出現率は将来のチューニングで値が変わる可能性があるため、不変条件のみを検証する
@@ -170,13 +210,15 @@ describe('STAGES', () => {
       }
     });
 
-    it('スティンガーとガンシップは stage3 のみに存在', () => {
+    it('スティンガーとガンシップは stage3 / stage4 にのみ存在', () => {
       expect(STAGES.stage1.spawnRates.stinger).toBe(0);
       expect(STAGES.stage1.spawnRates.gunship).toBe(0);
       expect(STAGES.stage2.spawnRates.stinger).toBe(0);
       expect(STAGES.stage2.spawnRates.gunship).toBe(0);
       expect(STAGES.stage3.spawnRates.stinger).toBeGreaterThan(0);
       expect(STAGES.stage3.spawnRates.gunship).toBeGreaterThan(0);
+      expect(STAGES.stage4.spawnRates.stinger).toBeGreaterThan(0);
+      expect(STAGES.stage4.spawnRates.gunship).toBeGreaterThan(0);
     });
   });
 });

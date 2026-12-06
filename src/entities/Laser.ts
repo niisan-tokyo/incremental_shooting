@@ -12,11 +12,19 @@ export class Laser extends Phaser.GameObjects.Arc {
   radius: number;
   damage: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, vx: number, vy: number, damage: number) {
-    super(scene, x, y, BOSS.laserRadius, 0, 360, false, BOSS.laserColor, 1);
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    damage: number,
+    radius = BOSS.laserRadius,
+  ) {
+    super(scene, x, y, radius, 0, 360, false, BOSS.laserColor, 1);
     this.vx = vx;
     this.vy = vy;
-    this.radius = BOSS.laserRadius;
+    this.radius = radius;
     this.damage = damage;
   }
 }

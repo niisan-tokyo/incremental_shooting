@@ -2,7 +2,7 @@
 
 > **This document is the single source of truth for the current game spec.**
 > When the spec (game behavior) changes, update this document **in the same commit as the code** (see "Spec Change Rules" below).
-> `docs/report001.md` through `docs/report031.md` are change history (diffs against the spec at the time) and are NOT the source of truth. Always check this document for the current spec.
+> `docs/report001.md` through `docs/report032.md` are change history (diffs against the spec at the time) and are NOT the source of truth. Always check this document for the current spec.
 >
 > Last updated: 2026-12-06
 
@@ -20,7 +20,7 @@ TitleScene -> MainScene -> (GAME OVER / GAME CLEAR) -> (R to restart / title but
                        | ShopScene (purchase upgrades)
 ```
 
-- **TitleScene**: menu `[stage1, stage2, stage3, start, shop]`. Navigate with arrow keys, execute with Enter. Keys 1/2/3 select a stage. stage2 is locked until stage1 is cleared, stage3 until stage2 is cleared. `start` launches the selected stage (stage1 if none selected).
+- **TitleScene**: stages are shown as numbered boxes (1–4) in a single horizontal row, followed by the `start` and `shop` items (centered). Select a stage by mouse click, or with Left/Right arrows (locked stages are skipped); Execute with Enter. Keys 1/2/3/4 select a stage directly. The selected stage is shown under the row. `start` launches the selected stage (stage1 if none selected); `shop` opens the shop. stage2 is locked until stage1 is cleared, stage3 until stage2 is cleared, stage4 until stage3 is cleared. (The menu is data-driven from `STAGE_ORDER`, so adding a stage only requires appending to the list.)
 - **MainScene**: main gameplay.
   - `R` key: restart (reset the current stage and continue)
   - `X` key: full reset (delete coins, stage record, and upgrades) -> title screen
@@ -31,17 +31,17 @@ TitleScene -> MainScene -> (GAME OVER / GAME CLEAR) -> (R to restart / title but
 
 ## 3. Stage Config (STAGES)
 
-| Item | stage1 | stage2 | stage3 |
-|---|---|---|---|
-| enemyBaseHp | 1 | 2 | 8 |
-| enemyHpStep | 1 | 2 | 8 |
-| enemyHpStepSeconds | 90 | 75 | 45 |
-| spawnInterval (ms) | 1100 | 800 | 700 |
-| spawnStepSeconds | 90 | 50 | 60 |
-| spawnRateStep | 0.2 | 0.25 | 0.3 |
-| spawnCount | 1 | 2 | 4 |
-| spawnRates (missile / heavyMissile / stinger / gunship, per 1000) | 800 / 200 / 0 / 0 | 667 / 333 / 0 / 0 | 770 / 100 / 100 / 30 |
-| bossLaserBaseInterval / MinInterval (ms) | 2000 / 300 | 1500 / 200 | 1000 / 100 |
+| Item | stage1 | stage2 | stage3 | stage4 |
+|---|---|---|---|---|
+| enemyBaseHp | 1 | 2 | 8 | 10 |
+| enemyHpStep | 1 | 2 | 8 | 10 |
+| enemyHpStepSeconds | 90 | 75 | 45 | 40 |
+| spawnInterval (ms) | 1100 | 800 | 700 | 600 |
+| spawnStepSeconds | 90 | 50 | 60 | 50 |
+| spawnRateStep | 0.2 | 0.25 | 0.3 | 0.35 |
+| spawnCount | 1 | 2 | 4 | 4 |
+| spawnRates (missile / heavyMissile / stinger / gunship, per 1000) | 800 / 200 / 0 / 0 | 667 / 333 / 0 / 0 | 770 / 100 / 100 / 30 | 770 / 100 / 100 / 30 |
+| bossLaserBaseInterval / MinInterval (ms) | 2000 / 300 | 1500 / 200 | 1000 / 100 | 800 / 80 |
 
 **Boss order list (stage.bosses)** — `{ type, hpMultiplier, appearSeconds }`:
 
@@ -50,6 +50,7 @@ TitleScene -> MainScene -> (GAME OVER / GAME CLEAR) -> (R to restart / title but
 | stage1 | swarmNest (HP x1) -> swarmNest (HP x1) -> swarmNest (HP x3) — each after 90s |
 | stage2 | swarmNest (HP x1) -> swarmNest (HP x1) -> orbitalSniper (HP x2) — each after 110s |
 | stage3 | swarmNest (HP x1) -> orbitalSniper (HP x1) -> starSaber (HP x1.5) — each after 110s |
+| stage4 | swarmNest (HP x1) -> orbitalSniper (HP x2) -> swarmNest (HP x3) -> starSaber (HP x2) -> dreadnought (HP x1) — each after 60s (starSaber after 100s, dreadnought after 30s) |
 
 - **Spawn timing**: time-based. A boss appears `appearSeconds` after stage start / the previous boss's defeat.
 - **Clear condition**: `bossIndex >= stage.bosses.length` (when the last boss is defeated).
@@ -83,7 +84,7 @@ Depends on time `t` (since stage start / restart):
 - **Movement**: random movement in the upper half of the screen (80 px/s). starSaber is fixed at the center of the upper half (`W/2, H/4`).
 - **Spawning**: after `appearSeconds` (time-based). When the remaining time is 10% or less (`bossIncomingRatio = 0.9`), show "Boss incoming!". Show "Boss appears!!" at spawn.
 - **HP bar**: below the score, full width (x=0, width GAME_WIDTH, height 10 px, y=60), with a white frame (stroke 2 px). The fill (0x9acd32) is inset 1 px, width `(GAME_WIDTH - 2) x hpRatio`. Shown when a boss appears, hidden when the boss is defeated.
-- **Boss name**: shown above the HP bar (y=40), drawn in front of enemies (depth 100). The name comes from `BOSS_TYPES[type].name` (ミサイル発射艦-スウォームネスト / 強襲船団司令船-オービタルスナイパー / 拠点防衛要塞-スターセイバー).
+- **Boss name**: shown above the HP bar (y=40), drawn in front of enemies (depth 100). The name comes from `BOSS_TYPES[type].name` (ミサイル発射艦-スウォームネスト / 強襲船団司令船-オービタルスナイパー / 拠点防衛要塞-スターセイバー / 惑星殲滅戦艦-ドレッドノート).
 - **Defeat**: drop 20 items (spread radius 25 px, horizontal velocity +/- 100 px/s). Last boss -> game clear. Otherwise -> reset the next boss's timer to `appearSeconds`.
 
 ### Boss types (BOSS_TYPES)
@@ -93,9 +94,11 @@ Depends on time `t` (since stage start / restart):
 | swarmNest | 100 | 5 | 1 / 1 | From both ends toward the player. Interval = max(bossLaserMinInterval, bossLaserBaseInterval x hpRatio) | none |
 | orbitalSniper | 75 | 5 | 0.5 / 1 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 3s (1-8) |
 | starSaber | 250 | 5 | 2 / 1 | From both ends (top-left / top-right vertices) straight down. Burst: 10s cycle, 2s duration, 100 ms interval | gunships every 15s (1-4, left/right edges only) |
+| dreadnought | 500 | 5 | 1 / 1 | From the boss's random position toward the player. Fixed 500 ms interval. Laser radius 10x, speed 0.5x (150 px/s), damage 4x enemy HP at firing | none |
 
 - **Summon count**: `round(min + (max - min) x (1 - hpRatio))` (fewer while HP remains).
 - **Laser damage**: the enemy HP (`enemyHp`) at firing time.
+- **dreadnought**: when HP drops to 50% or below, doubles the enemy simultaneous spawn count (`spawnCount x 2`) once (resets when a new boss spawns).
 - **Common (BOSS)**: speed 80 px/s, laser speed 300 px/s, laser radius 6, color 0xff2288.
 
 ## 6. Player
