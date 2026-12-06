@@ -2,9 +2,9 @@
 
 > **This document is the single source of truth for the current game spec.**
 > When the spec (game behavior) changes, update this document **in the same commit as the code** (see "Spec Change Rules" below).
-> `docs/report001.md` through `docs/report028.md` are change history (diffs against the spec at the time) and are NOT the source of truth. Always check this document for the current spec.
+> `docs/report001.md` through `docs/report031.md` are change history (diffs against the spec at the time) and are NOT the source of truth. Always check this document for the current spec.
 >
-> Last updated: 2026-12-05
+> Last updated: 2026-12-06
 
 ## 1. Overview
 
@@ -56,7 +56,7 @@ TitleScene -> MainScene -> (GAME OVER / GAME CLEAR) -> (R to restart / title but
 
 ## 4. Enemies
 
-The basic enemy (missile) is a red triangle. It chases the player, and its downward velocity is clamped so it never drops below `minDownSpeed` (so it can be dodged). The hitbox is a circle covering the whole drawn triangle (distance to the farthest vertex).
+The basic enemy (missile) is a red triangle. It chases the player, and its downward velocity is clamped so it never drops below `minDownSpeed` (so it can be dodged). The triangle is drawn centered on the enemy position (x, y). The hitbox is a circle centered on (x, y) covering the whole drawn triangle (distance to the farthest vertex).
 
 | Type | HP | Speed | Shape | Laser | Items | Score multiplier |
 |---|---|---|---|---|---|---|
@@ -83,7 +83,7 @@ Depends on time `t` (since stage start / restart):
 - **Movement**: random movement in the upper half of the screen (80 px/s). starSaber is fixed at the center of the upper half (`W/2, H/4`).
 - **Spawning**: after `appearSeconds` (time-based). When the remaining time is 10% or less (`bossIncomingRatio = 0.9`), show "Boss incoming!". Show "Boss appears!!" at spawn.
 - **HP bar**: below the score, full width (x=0, width GAME_WIDTH, height 10 px, y=60), with a white frame (stroke 2 px). The fill (0x9acd32) is inset 1 px, width `(GAME_WIDTH - 2) x hpRatio`. Shown when a boss appears, hidden when the boss is defeated.
-- **Boss name**: shown above the HP bar (y=40). The name comes from `BOSS_TYPES[type].name` (SwarmNest / OrbitalSniper / StarSaber).
+- **Boss name**: shown above the HP bar (y=40), drawn in front of enemies (depth 100). The name comes from `BOSS_TYPES[type].name` (ミサイル発射艦-スウォームネスト / 強襲船団司令船-オービタルスナイパー / 拠点防衛要塞-スターセイバー).
 - **Defeat**: drop 20 items (spread radius 25 px, horizontal velocity +/- 100 px/s). Last boss -> game clear. Otherwise -> reset the next boss's timer to `appearSeconds`.
 
 ### Boss types (BOSS_TYPES)
@@ -91,7 +91,7 @@ Depends on time `t` (since stage start / restart):
 | Type | HP multiplier | Size multiplier | scaleX / scaleY | Laser | Summon |
 |---|---|---|---|---|---|
 | swarmNest | 100 | 5 | 1 / 1 | From both ends toward the player. Interval = max(bossLaserMinInterval, bossLaserBaseInterval x hpRatio) | none |
-| orbitalSniper | 75 | 5 | 0.5 / 1 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 5s (1-8) |
+| orbitalSniper | 75 | 5 | 0.5 / 1 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 3s (1-8) |
 | starSaber | 250 | 5 | 2 / 1 | From both ends (top-left / top-right vertices) straight down. Burst: 10s cycle, 2s duration, 100 ms interval | gunships every 15s (1-4, left/right edges only) |
 
 - **Summon count**: `round(min + (max - min) x (1 - hpRatio))` (fewer while HP remains).
@@ -100,7 +100,7 @@ Depends on time `t` (since stage start / restart):
 
 ## 6. Player
 
-- **Spawn**: (W/2, H-80) / radius 12 / initial HP 1 / initial attack level 1.
+- **Spawn**: (W/2, H-80) / radius 12 / initial HP `1 + hp purchases` / initial attack level 1.
 - **Movement**: arrow keys / WASD. 4-directional, normalized. Speed = `BASE_SPEED x (1 + log(level))`, `BASE_SPEED = 240 / (1 + log(4))` (speed at level 4). Level = 1 + speed purchases (max 10 + purchases).
 - **Firing**: manual with Space / mouse click. Toggle auto-fire with the `F` key (disabled while firing manually).
   - Attack interval = `BASE_COOLDOWN / (1 + log(level))`, `BASE_COOLDOWN = 150 x 5 = 750 ms` (value at level 5). Level = 1 + attackInterval purchases (max 10 + purchases).
@@ -143,7 +143,7 @@ Purchase counts are persisted in localStorage. Purchase conditions: enough coins
 | Upgrade | Max purchases | Cost (purchases n) | Effect |
 |---|---|---|---|
 | attackPower | unlimited | `2^n` | attack power = `floor(n x 0.9 + level x (1 + 0.1n))` |
-| hp | unlimited | `2^n` | HP gain = `1 + n` |
+| hp | unlimited | `2^n` | HP gain = `1 + n`; initial HP = `1 + n` |
 | attackInterval | unlimited | `2^n` | initial level = `1 + n`, max level = `10 + n` |
 | speed | 10 | `10 x 4^n` | initial level = `1 + n`, max level = `10 + n` |
 | penetrate | 1 | 100 (fixed) | **requires attackPower purchases >= 3**. Bullets become penetrating |

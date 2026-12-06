@@ -631,13 +631,18 @@ describe('MainScene', () => {
     await startGame(page);
     const state = await getSceneState(page, 'MainScene', (s) => {
       const scene = s as {
-        bossHpBarBg: { x: number; width: number };
-        bossHpBarFill: { fillColor: number };
+        bossHpBarBg: { x: number };
+        bossHpBarFill: { width: number; fillColor: number };
       };
-      return { bgX: scene.bossHpBarBg.x, bgWidth: scene.bossHpBarBg.width, fillColor: scene.bossHpBarFill.fillColor };
+      return {
+        bgX: scene.bossHpBarBg.x,
+        fillWidth: scene.bossHpBarFill.width,
+        fillColor: scene.bossHpBarFill.fillColor,
+      };
     });
     expect(state.bgX).toBe(0);
-    expect(state.bgWidth).toBe(GAME_WIDTH);
+    // 背景は Graphics (width を持ちない) なので、fill の幅 (GAME_WIDTH - 2 = 1px inset 左右) で全幅を確認
+    expect(state.fillWidth).toBe(GAME_WIDTH - 2);
     expect(state.fillColor).toBe(0x9acd32);
   });
 

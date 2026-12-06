@@ -125,7 +125,7 @@ export const BOSS_TYPES: {
 } = {
   // ミサイル発射艦-スウォームネスト (既存ボス)。両端から弾を発射し、HP低下とともに間隔が短縮される。
   swarmNest: {
-    name: 'SwarmNest',
+    name: 'ミサイル発射艦-スウォームネスト',
     hpMultiplier: 100,
     sizeMultiplier: 5,
     scaleX: 1,
@@ -134,21 +134,21 @@ export const BOSS_TYPES: {
   // 強襲船団司令船-オービタルスナイパー。既存ボスの幅の 1/2 の細長い形状。
   // 先端 1 か所から通常ボスの 1.5 倍速の弾を一定間隔で射撃。
   orbitalSniper: {
-    name: 'OrbitalSniper',
+    name: '強襲船団司令船-オービタルスナイパー',
     hpMultiplier: 75,
     sizeMultiplier: 5,
     scaleX: 0.5,
     scaleY: 1,
     laserInterval: 1000,
     laserSpeedMultiplier: 1.5,
-    stingerSummonInterval: 5000,
+    stingerSummonInterval: 3000,
     stingerSummonMinCount: 1,
     stingerSummonMaxCount: 8,
   },
   // 拠点防衛要塞-スターセイバー。既存ボスの幅の 2 倍の横長の形状。
   // 画面上半分の中央に固定。両端から直下に向けて 2 秒ほど連射 (バースト)。
   starSaber: {
-    name: 'StarSaber',
+    name: '拠点防衛要塞-スターセイバー',
     hpMultiplier: 250,
     sizeMultiplier: 5,
     scaleX: 2,

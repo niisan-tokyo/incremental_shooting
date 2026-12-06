@@ -187,6 +187,7 @@ export class MainScene extends Phaser.Scene {
       fontSize: '16px',
       color: '#ffffff',
     });
+    this.bossNameText.setDepth(100); // ボスなど後から生成される物体より前面に表示
     this.bossNameText.setVisible(false);
 
     // ボスHPバー (ボス出現時に表示、ボス撃破時に非表示)。
@@ -953,7 +954,8 @@ export class MainScene extends Phaser.Scene {
   private restart(): void {
     this.score = 0;
     this.scoreText.setText('Score: 0');
-    this.playerHp = PLAYER.baseHp;
+    // 初期HPはアップグレード反映後の値 (基本値 + HP購入回数)
+    this.playerHp = PLAYER.baseHp + this.upgrades.hp;
     this.playerAttack = PLAYER.baseAttack;
     this.playerBulletSize = BULLET.baseSize;
     // 攻撃間隔レベルの初期値は 1 + 購入回数

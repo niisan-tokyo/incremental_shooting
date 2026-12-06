@@ -75,14 +75,14 @@ describe('Boss', () => {
 
     it('一定間隔でスティンガーを召喚する (HP 満状態で min=1)', () => {
       const { boss, spawnStinger } = createBoss(OrbitalSniper, STAGES.stage1, 100);
-      boss.update(5000, 0, 0, 1); // stingerSummonInterval=5000
+      boss.update(3000, 0, 0, 1); // stingerSummonInterval=3000
       expect(spawnStinger).toHaveBeenCalledTimes(1);
     });
 
     it('HP が下がるとスティンガー召喚数が増える (0 状態で max=8)', () => {
       const { boss, spawnStinger } = createBoss(OrbitalSniper, STAGES.stage1, 100);
       boss.hp = 0; // ratio=0 → round(1 + 7*1) = 8
-      boss.update(5000, 0, 0, 1);
+      boss.update(3000, 0, 0, 1);
       expect(spawnStinger).toHaveBeenCalledTimes(8);
     });
   });

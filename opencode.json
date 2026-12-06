@@ -16,6 +16,9 @@
             "output": 8192
           }
         }
+      },
+      "settings": {
+        "timeout": 300000
       }
     }
   },
