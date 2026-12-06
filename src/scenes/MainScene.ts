@@ -11,7 +11,6 @@ import {
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
   FLASH,
-  COIN,
   STAGES,
   DIFFICULTY,
   UPGRADE,
@@ -936,10 +935,10 @@ export class MainScene extends Phaser.Scene {
     );
   }
 
-  // 終了時のコイン獲得 (game over: score / 20000、game clear: score / 10000、小数点以下切り下げ)。
+  // 終了時のコイン獲得 (game over: score / scorePerCoin.gameOver、game clear: score / scorePerCoin.gameClear、小数点以下切り下げ)。
   // 獲得コインを localStorage に保持済みコインと合計して保存し、獲得分を返す
   private earnCoins(gameClear: boolean): number {
-    const divisor = gameClear ? COIN.gameClearDivisor : COIN.gameOverDivisor;
+    const divisor = gameClear ? this.stage.scorePerCoin.gameClear : this.stage.scorePerCoin.gameOver;
     const coins = Math.floor(this.score / divisor);
     CoinStore.save(CoinStore.load() + coins);
     return coins;

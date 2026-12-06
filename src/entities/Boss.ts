@@ -43,7 +43,9 @@ export abstract class Boss extends Enemy {
     callbacks: BossCallbacks,
   ) {
     const t = BOSS_TYPES[type];
-    super(scene, x, y, hp, t.sizeMultiplier, BOSS.color, t.scaleX, t.scaleY);
+    super(scene, x, y, hp, t.sizeMultiplier, BOSS.color, t.scaleX, t.scaleY, {
+      scoreMultiplier: t.scoreMultiplier,
+    });
     this.name = t.name;
     this.stage = stage;
     this.callbacks = callbacks;

@@ -210,28 +210,27 @@ describe('GameMath', () => {
   });
 
   describe('アイテムドロップ種別 (rollItemKind)', () => {
-    it('加重が ITEM.weights に従う (hp: 1-40)', () => {
+    it('加重が ITEM.weights に従う (hp: 1-54)', () => {
       expect(rollItemKind(1)).toBe('hp');
-      expect(rollItemKind(40)).toBe('hp');
+      expect(rollItemKind(54)).toBe('hp');
     });
 
-    it('attack: 41-60', () => {
-      expect(rollItemKind(41)).toBe('attack');
-      expect(rollItemKind(60)).toBe('attack');
+    it('attack: 55-84', () => {
+      expect(rollItemKind(55)).toBe('attack');
+      expect(rollItemKind(84)).toBe('attack');
     });
 
-    it('size: 61-65', () => {
-      expect(rollItemKind(61)).toBe('size');
-      expect(rollItemKind(65)).toBe('size');
+    it('size: 85', () => {
+      expect(rollItemKind(85)).toBe('size');
     });
 
-    it('attackInterval: 66-70', () => {
-      expect(rollItemKind(66)).toBe('attackInterval');
-      expect(rollItemKind(70)).toBe('attackInterval');
+    it('attackInterval: 86-90', () => {
+      expect(rollItemKind(86)).toBe('attackInterval');
+      expect(rollItemKind(90)).toBe('attackInterval');
     });
 
-    it('speed: 71-100', () => {
-      expect(rollItemKind(71)).toBe('speed');
+    it('speed: 91-100', () => {
+      expect(rollItemKind(91)).toBe('speed');
       expect(rollItemKind(100)).toBe('speed');
     });
   });

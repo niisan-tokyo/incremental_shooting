@@ -55,6 +55,11 @@ describe('Boss', () => {
       boss.update(1, 0, 0, 1);
       expect(fireLaser).toHaveBeenCalledTimes(2);
     });
+
+    it('scoreMultiplier は BOSS_TYPES から取得される', () => {
+      const { boss } = createBoss(SwarmNest, STAGES.stage1, 100);
+      expect(boss.scoreMultiplier).toBe(BOSS_TYPES.swarmNest.scoreMultiplier);
+    });
   });
 
   describe('OrbitalSniper', () => {
@@ -170,7 +175,7 @@ describe('Boss', () => {
       expect(speed).toBeCloseTo(BOSS.laserSpeed * BOSS_TYPES.dreadnought.laserSpeedMultiplier, 6);
     });
 
-    it('半径は BOSS.laserRadius * laserRadiusMultiplier (10 倍)', () => {
+    it('半径は BOSS.laserRadius * laserRadiusMultiplier (5 倍)', () => {
       const { boss, fireLaser } = createBoss(Dreadnought, STAGES.stage4, 100);
       boss.update(500, 0, 0, 1);
       const [args] = fireLaser.mock.calls as Array<[number, number, number, number, number, number]>;

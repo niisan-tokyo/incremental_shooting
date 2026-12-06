@@ -27,7 +27,7 @@ export const BULLET = {
   cooldown: 150, // ms (攻撃間隔レベル5の攻撃間隔)
   baseCooldownLevel: 5, // 上記 cooldown が対応するレベル (攻撃間隔 = 基本攻撃間隔 / レベル)
   baseSize: 1, // 初期の弾丸サイズ (当たり判定は半径 × N)
-  maxSize: 10, // 最大弾丸サイズ
+  maxSize: 5, // 最大弾丸サイズ
 };
 
 export const DRONE = {
@@ -97,6 +97,7 @@ export interface BossTypeConfig {
   sizeMultiplier: number; // 通常敵のサイズ倍率
   scaleX: number; // 描画形状の X 軸倍率
   scaleY: number; // 描画形状の Y 軸倍率
+  scoreMultiplier: number; // スコア係数 (スコア = HP × scoreMultiplier × SCORE_PER_HIT)
 }
 
 export interface SwarmNestConfig extends BossTypeConfig {}
@@ -138,6 +139,7 @@ export const BOSS_TYPES: {
     sizeMultiplier: 5,
     scaleX: 1,
     scaleY: 1,
+    scoreMultiplier: 2,
   },
   // 強襲船団司令船-オービタルスナイパー。既存ボスの幅の 1/2 の細長い形状。
   // 先端 1 か所から通常ボスの 1.5 倍速の弾を一定間隔で射撃。
@@ -152,6 +154,7 @@ export const BOSS_TYPES: {
     stingerSummonInterval: 3000,
     stingerSummonMinCount: 1,
     stingerSummonMaxCount: 8,
+    scoreMultiplier: 4,
   },
   // 拠点防衛要塞-スターセイバー。既存ボスの幅の 2 倍の横長の形状。
   // 画面上半分の中央に固定。両端から直下に向けて 2 秒ほど連射 (バースト)。
@@ -167,9 +170,10 @@ export const BOSS_TYPES: {
     gunshipSummonInterval: 15000,
     gunshipSummonMinCount: 1,
     gunshipSummonMaxCount: 4,
+    scoreMultiplier: 3,
   },
   // 惑星殲滅戦艦-ドレッドノート。最終ボス。
-  // 画面上半分で低速移動。通常ボスのレーザーの 10 倍の大きさ・半分の速度の弾を 500ms 間隔で
+  // 画面上半分で低速移動。通常ボスのレーザーの 5 倍の大きさ・半分の速度の弾を 500ms 間隔で
   // ボスのランダムな位置から自機に向けて発射 (ダメージは通常の 4 倍)。
   // HP が半減すると一度だけ敵の同時スポーン数を 2 倍にする。
   dreadnought: {
@@ -180,8 +184,9 @@ export const BOSS_TYPES: {
     scaleY: 1,
     laserInterval: 500,
     laserSpeedMultiplier: 0.5,
-    laserRadiusMultiplier: 10,
+    laserRadiusMultiplier: 5,
     laserDamageMultiplier: 4,
+    scoreMultiplier: 5,
   },
 };
 
@@ -206,11 +211,11 @@ export const ITEM = {
     speed: 0xffff44, // 移動速度レベル上昇
   },
   weights: {
-    hp: 40, // ドロップ確率 (%)
-    attack: 20,
-    size: 5,
+    hp: 54, // ドロップ確率 (%)
+    attack: 30,
+    size: 1,
     attackInterval: 5,
-    speed: 30,
+    speed: 10,
   },
 };
 
@@ -218,8 +223,6 @@ export const SCORE_PER_HIT = 100; // 敵のHP 1あたり得点 (スコアはHP�
 export const SCORE_PER_ITEM = 1000; // 自機がアイテムに触れたときの得点
 
 export const COIN = {
-  gameOverDivisor: 20000, // game over時のコイン = floor(スコア / 20000)
-  gameClearDivisor: 10000, // game clear時のコイン = floor(スコア / 10000)
   localStorageKey: 'incremental_shooting_coins', // 保有コインのlocalStorage保存キー
 };
 
@@ -305,6 +308,10 @@ export interface StageConfig {
   bosses: BossConfig[]; // 出現するボスの順序リスト。ボスの数はこの長さと同じ。最後に撃破されたボスがゲームクリアのトリガー
   bossLaserBaseInterval: number; // スウォームネストの攻撃頻度 (HP最大時の発射間隔, ms)
   bossLaserMinInterval: number; // スウォームネストの攻撃頻度 (発射間隔の下限, ms)
+  scorePerCoin: {
+    gameOver: number; // game over時の1コインあたりのスコア数 (コイン = floor(スコア / scorePerCoin.gameOver))
+    gameClear: number; // game clear時の1コインあたりのスコア数 (コイン = floor(スコア / scorePerCoin.gameClear))
+  };
 }
 
 export type StageId = 'stage1' | 'stage2' | 'stage3' | 'stage4';
@@ -335,6 +342,7 @@ export const STAGES: Record<StageId, StageConfig> = {
     ],
     bossLaserBaseInterval: 2000,
     bossLaserMinInterval: 300,
+    scorePerCoin: { gameOver: 20000, gameClear: 10000 },
   },
   stage2: {
     id: 'stage2',
@@ -356,10 +364,11 @@ export const STAGES: Record<StageId, StageConfig> = {
     bosses: [
       { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
       { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
-      { type: 'orbitalSniper', hpMultiplier: 2, appearSeconds: 110 },
+      { type: 'orbitalSniper', hpMultiplier: 4, appearSeconds: 110 },
     ],
     bossLaserBaseInterval: 1500,
     bossLaserMinInterval: 200,
+    scorePerCoin: { gameOver: 20000, gameClear: 10000 },
   },
   stage3: {
     id: 'stage3',
@@ -385,6 +394,7 @@ export const STAGES: Record<StageId, StageConfig> = {
     ],
     bossLaserBaseInterval: 1000,
     bossLaserMinInterval: 100,
+    scorePerCoin: { gameOver: 20000, gameClear: 10000 },
   },
   stage4: {
     id: 'stage4',
@@ -412,6 +422,7 @@ export const STAGES: Record<StageId, StageConfig> = {
     ],
     bossLaserBaseInterval: 800,
     bossLaserMinInterval: 80,
+    scorePerCoin: { gameOver: 20000, gameClear: 10000 },
   },
 };
 

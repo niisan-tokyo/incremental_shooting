@@ -48,7 +48,7 @@ TitleScene -> MainScene -> (GAME OVER / GAME CLEAR) -> (R to restart / title but
 | Stage | Order |
 |---|---|
 | stage1 | swarmNest (HP x1) -> swarmNest (HP x1) -> swarmNest (HP x3) — each after 90s |
-| stage2 | swarmNest (HP x1) -> swarmNest (HP x1) -> orbitalSniper (HP x2) — each after 110s |
+| stage2 | swarmNest (HP x1) -> swarmNest (HP x1) -> orbitalSniper (HP x4) — each after 110s |
 | stage3 | swarmNest (HP x1) -> orbitalSniper (HP x1) -> starSaber (HP x1.5) — each after 110s |
 | stage4 | swarmNest (HP x1) -> orbitalSniper (HP x2) -> swarmNest (HP x3) -> starSaber (HP x2) -> dreadnought (HP x1) — each after 60s (starSaber after 100s, dreadnought after 30s) |
 
@@ -89,12 +89,12 @@ Depends on time `t` (since stage start / restart):
 
 ### Boss types (BOSS_TYPES)
 
-| Type | HP multiplier | Size multiplier | scaleX / scaleY | Laser | Summon |
-|---|---|---|---|---|---|
-| swarmNest | 100 | 5 | 1 / 1 | From both ends toward the player. Interval = max(bossLaserMinInterval, bossLaserBaseInterval x hpRatio) | none |
-| orbitalSniper | 75 | 5 | 0.5 / 1 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 3s (1-8) |
-| starSaber | 250 | 5 | 2 / 1 | From both ends (top-left / top-right vertices) straight down. Burst: 10s cycle, 2s duration, 100 ms interval | gunships every 15s (1-4, left/right edges only) |
-| dreadnought | 500 | 5 | 1 / 1 | From the boss's random position toward the player. Fixed 500 ms interval. Laser radius 10x, speed 0.5x (150 px/s), damage 4x enemy HP at firing | none |
+| Type | HP multiplier | Size multiplier | scaleX / scaleY | Score multiplier | Laser | Summon |
+|---|---|---|---|---|---|---|
+| swarmNest | 100 | 5 | 1 / 1 | 2 | From both ends toward the player. Interval = max(bossLaserMinInterval, bossLaserBaseInterval x hpRatio) | none |
+| orbitalSniper | 75 | 5 | 0.5 / 1 | 4 | From one tip (bottom: `x, y + radius`) toward the player. Speed 1.5x (450 px/s). Fixed 1000 ms | stingers every 3s (1-8) |
+| starSaber | 250 | 5 | 2 / 1 | 3 | From both ends (top-left / top-right vertices) straight down. Burst: 10s cycle, 2s duration, 100 ms interval | gunships every 15s (1-4, left/right edges only) |
+| dreadnought | 500 | 5 | 1 / 1 | 5 | From the boss's random position toward the player. Fixed 500 ms interval. Laser radius 5x, speed 0.5x (150 px/s), damage 4x enemy HP at firing | none |
 
 - **Summon count**: `round(min + (max - min) x (1 - hpRatio))` (fewer while HP remains).
 - **Laser damage**: the enemy HP (`enemyHp`) at firing time.
@@ -108,7 +108,7 @@ Depends on time `t` (since stage start / restart):
 - **Firing**: manual with Space / mouse click. Toggle auto-fire with the `F` key (disabled while firing manually).
   - Attack interval = `BASE_COOLDOWN / (1 + log(level))`, `BASE_COOLDOWN = 150 x 5 = 750 ms` (value at level 5). Level = 1 + attackInterval purchases (max 10 + purchases).
 - **Attack power**: `floor(purchases x 0.9 + attackLevel x (1 + 0.1 x purchases))`.
-- **Bullets**: speed 420 px/s / radius 4 / size 1-10 (initial 1, +1 with size item). Hitbox radius = 4 x size.
+- **Bullets**: speed 420 px/s / radius 4 / size 1-5 (initial 1, +1 with size item). Hitbox radius = 4 x size.
 - **Spread**: bullet count = `2 x purchases + 1`. Evenly spaced within the front 60 degree range.
 - **Penetrate**: once purchased, bullets penetrate. On a hit where attack exceeds enemy HP, attack = `max(1, floor((attack - enemyHp) / 2))` and the bullet continues straight.
 - **Drones**: one per purchase (max 5). Drone i follows the player's position `(i+1) x 5` frames behind. Fires the same bullets as the player (count, angles, penetrate).
@@ -117,7 +117,7 @@ Depends on time `t` (since stage start / restart):
 
 ## 7. Items
 
-- **Kinds and drop rates**: hp 40% / attack 20% / size 5% / attackInterval 5% / speed 30%
+- **Kinds and drop rates**: hp 54% / attack 30% / size 1% / attackInterval 5% / speed 10%
 - **Drop sources**: heavyMissile (1) / stinger (1) / gunship (2) / boss (20).
 - **Effects**:
 
@@ -125,7 +125,7 @@ Depends on time `t` (since stage start / restart):
 |---|---|
 | hp | HP + `1 + hp purchases` |
 | attack | attack level +1 |
-| size | bullet size +1 (or HP gain if size is maxed at 10) |
+| size | bullet size +1 (or HP gain if size is maxed at 5) |
 | attackInterval | attack interval level +1 (max = 10 + purchases; or HP gain if maxed) |
 | speed | movement speed level +1 (max = 10 + purchases; or HP gain if maxed) |
 
@@ -135,9 +135,9 @@ Depends on time `t` (since stage start / restart):
 
 ## 8. Score and Coins
 
-- **Enemy defeat**: `enemy.maxHp x enemy.scoreMultiplier x 100`
+- **Enemy defeat**: `enemy.maxHp x enemy.scoreMultiplier x 100` (bosses have per-type scoreMultiplier; see section 5)
 - **Item pickup**: +1000
-- **Coin gain**: GAME OVER = `floor(score / 20000)`, GAME CLEAR = `floor(score / 10000)`. Gained coins are added to and saved with the coins in localStorage.
+- **Coin gain**: GAME OVER = `floor(score / stage.scorePerCoin.gameOver)`, GAME CLEAR = `floor(score / stage.scorePerCoin.gameClear)` (currently 20000 / 10000 for all stages; tunable per stage). Gained coins are added to and saved with the coins in localStorage.
 
 ## 9. Upgrades (Shop)
 

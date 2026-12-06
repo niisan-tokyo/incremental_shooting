@@ -30,7 +30,6 @@ import {
   BULLET,
   SCORE_PER_HIT,
   SCORE_PER_ITEM,
-  COIN,
   type StageId,
   type BossType,
 } from '../src/config';
@@ -443,7 +442,11 @@ export function simulate(
         }
       }
       if (boss.hp <= 0) {
+        const bossType = boss.type;
+        const bossMaxHp = boss.maxHp;
         boss = null;
+        // ボス撃破スコア (HP × scoreMultiplier × SCORE_PER_HIT)
+        score += bossMaxHp * BOSS_TYPES[bossType].scoreMultiplier * SCORE_PER_HIT;
         // 次のボス: 出現までの時間を設定値の appearSeconds でリセット
           bossTimer = bossIndex < st.bosses.length ? st.bosses[bossIndex].appearSeconds * 1000 : 0;
           itemAccumulator += BOSS.itemCount * getPickupFrac(liveCount);
@@ -471,7 +474,7 @@ export function simulate(
     t += DT;
   }
 
-  const coins = Math.floor(score / (cleared ? COIN.gameClearDivisor : COIN.gameOverDivisor));
+  const coins = Math.floor(score / (cleared ? st.scorePerCoin.gameClear : st.scorePerCoin.gameOver));
   return {
     cleared,
     score: Math.floor(score),

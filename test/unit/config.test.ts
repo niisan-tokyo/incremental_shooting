@@ -5,6 +5,7 @@ import {
   STAGE_ORDER,
   ITEM,
   UPGRADE,
+  BOSS_TYPES,
 } from '../../src/config';
 
 describe('UPGRADE コスト', () => {
@@ -115,11 +116,11 @@ describe('STAGES', () => {
       { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 90 },
       { type: 'swarmNest', hpMultiplier: 3, appearSeconds: 90 },
     ]);
-    // stage2: スウォームネスト ×2 + オービタルスナイパー ×1 (スナイパーは HP×2)
+    // stage2: スウォームネスト ×2 + オービタルスナイパー ×1 (スナイパーは HP×4)
     expect(STAGES.stage2.bosses).toEqual([
       { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
       { type: 'swarmNest', hpMultiplier: 1, appearSeconds: 110 },
-      { type: 'orbitalSniper', hpMultiplier: 2, appearSeconds: 110 },
+      { type: 'orbitalSniper', hpMultiplier: 4, appearSeconds: 110 },
     ]);
     // stage3: スウォームネスト → オービタルスナイパー → スターセイバー (セイバーは HP×1.5)
     expect(STAGES.stage3.bosses).toEqual([
@@ -220,5 +221,20 @@ describe('STAGES', () => {
       expect(STAGES.stage4.spawnRates.stinger).toBeGreaterThan(0);
       expect(STAGES.stage4.spawnRates.gunship).toBeGreaterThan(0);
     });
+  });
+
+  it('scorePerCoin は各ステージで正の値 (将来のチューニング前提)', () => {
+    for (const s of Object.values(STAGES)) {
+      expect(s.scorePerCoin.gameOver).toBeGreaterThan(0);
+      expect(s.scorePerCoin.gameClear).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('BOSS_TYPES.scoreMultiplier', () => {
+  it('各ボスのスコア係数は正の値 (将来のチューニング前提)', () => {
+    for (const t of Object.values(BOSS_TYPES)) {
+      expect(t.scoreMultiplier).toBeGreaterThan(0);
+    }
   });
 });
